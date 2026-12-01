@@ -17,6 +17,7 @@
 #include <QSet>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QElapsedTimer>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -361,6 +362,107 @@ private slots:
         QCOMPARE(info.value("frames").toInt(), 25);
         QCOMPARE(info.value("kind").toString(), QString("video"));
         gen.freeGpu();
+    }
+
+    // Opt-in, on the GPU: every installed catalog model through the Generator,
+    // switching models inside one running worker. Each ability the model
+    // claims is used: a picture from a prompt, starting from a picture
+    // (img2img), editing with a reference picture, video from a prompt and
+    // from a start picture. Failures are collected so one model can't hide
+    // another. BROKKR_GPU_ALL=1, BROKKR_NET_DIR=<models folder>,
+    // optional BROKKR_GPU_OUT=<folder to keep the results in>.
+    void everyInstalledModel()
+    {
+        const QString dir = qEnvironmentVariable("BROKKR_NET_DIR");
+        if (qEnvironmentVariable("BROKKR_GPU_ALL").isEmpty() || dir.isEmpty())
+            QSKIP("Set BROKKR_GPU_ALL=1 and BROKKR_NET_DIR to run every installed model on the GPU");
+        MFStartup(MF_VERSION, MFSTARTUP_LITE);
+        const QString out = qEnvironmentVariable("BROKKR_GPU_OUT", tmp_.filePath("all"));
+        AppSettings settings;
+        settings.setModelsFolder(dir);
+        settings.setOutputFolder(out);
+        settings.setIdleUnloadMinutes(0);
+        Downloads downloads;
+        Catalog catalog(&settings, &downloads);
+        QVERIFY(catalog.load(shippedCatalog()));
+        Generator gen(&settings, &catalog);
+        QStringList failures, done;
+        QString reference;      // a picture made earlier, for the edit and start-from tests
+
+        auto run = [&](const QString& what, const QVariantMap& form, int expectFiles) -> QString {
+            QSignalSpy saved(&gen, &Generator::imageSaved);
+            QSignalSpy messages(&gen, &Generator::message);
+            QElapsedTimer t;
+            t.start();
+            if (!gen.generate(form)) {
+                failures << what + ": didn't start (" + (messages.isEmpty() ? QString() : messages.first().first().toString()) + ")";
+                return {};
+            }
+            if (!QTest::qWaitFor([&] { return !gen.busy(); }, 30 * 60 * 1000)) {
+                gen.cancel();
+                QTest::qWaitFor([&] { return !gen.busy(); }, 60 * 1000);
+                failures << what + ": took over 30 minutes";
+                return {};
+            }
+            if (!messages.isEmpty()) {
+                failures << what + ": " + messages.first().first().toString();
+                return {};
+            }
+            if (saved.size() != expectFiles) {
+                failures << what + QStringLiteral(": %1 files, expected %2").arg(saved.size()).arg(expectFiles);
+                return {};
+            }
+            const QString path = saved.first().first().toString();
+            qInfo().noquote() << QStringLiteral("OK %1 in %2 s: %3").arg(what).arg(t.elapsed() / 1000.0, 0, 'f', 1).arg(path);
+            done << QStringLiteral("%1 (%2 s)").arg(what).arg(t.elapsed() / 1000.0, 0, 'f', 1);
+            return path;
+        };
+
+        // BROKKR_GPU_ONLY=<id,id>: just those (a reference picture still comes from the first image model run).
+        const QStringList only = qEnvironmentVariable("BROKKR_GPU_ONLY").split(',', Qt::SkipEmptyParts);
+        for (const QVariant& v : catalog.installed()) {
+            const QVariantMap m = v.toMap();
+            const QString id = m.value("id").toString();
+            if (!only.isEmpty() && !only.contains(id) && !reference.isEmpty()) continue;
+            const QStringList abilities = m.value("abilities").toStringList();
+            const QVariantMap ui = m.value("ui").toMap();
+            const bool video = m.value("kind").toString() == QLatin1String("video");
+            if (video) {
+                const QString clip = run(id + " video", {{"model", id}, {"seed", 21}, {"seconds", 2.0},
+                    {"prompt", "a blacksmith hammers a glowing blade on an anvil, sparks flying, slow push in"}}, 1);
+                if (!clip.isEmpty()) {
+                    VideoReader r;
+                    if (!r.open(clip) || r.next().isNull()) failures << id + " video: the MP4 doesn't play back";
+                }
+                if (abilities.contains("video-start") && !reference.isEmpty())
+                    run(id + " video from a picture", {{"model", id}, {"seed", 22}, {"seconds", 1.0}, {"initImage", reference},
+                        {"prompt", "the camera slowly circles the knife, dust drifting in the window light"}}, 1);
+                continue;
+            }
+            QString picture;
+            if (abilities.contains("text")) {
+                picture = run(id + " picture", {{"model", id}, {"seed", 7},
+                    {"prompt", "An old kitchen butcher knife with a chipped blade on a worn wooden board, soft window light, photograph"}}, 1);
+                if (!picture.isEmpty()) {
+                    const QSize want(m.value("defaults").toMap().value("width").toInt(), m.value("defaults").toMap().value("height").toInt());
+                    const QSize got = QImage(picture).size();
+                    if (want.isValid() && got != want)
+                        failures << QStringLiteral("%1 picture: %2x%3, expected %4x%5").arg(id).arg(got.width()).arg(got.height())
+                                        .arg(want.width()).arg(want.height());
+                    if (reference.isEmpty()) reference = picture;
+                }
+            }
+            if (abilities.contains("img2img") && !reference.isEmpty())
+                run(id + " from a picture", {{"model", id}, {"seed", 8}, {"initImage", reference}, {"strength", 0.6},
+                    {"prompt", "the same knife, rusty, on a stone kitchen counter"}}, 1);
+            if (ui.value("maxRefs").toInt() > 0 && !reference.isEmpty())
+                run(id + " edit", {{"model", id}, {"seed", 9}, {"refs", QStringList{reference}},
+                    {"prompt", "make the knife handle bright red and add a lemon next to it"}}, 1);
+        }
+        gen.freeGpu();
+        qInfo().noquote() << "Passed:" << done.join(", ");
+        QVERIFY2(!done.isEmpty(), "no installed models to run");
+        QVERIFY2(failures.isEmpty(), qPrintable(failures.join("\n")));
     }
 
     void hfTokenIsNotStoredInPlainText()
