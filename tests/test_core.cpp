@@ -216,6 +216,51 @@ private slots:
         QVERIFY(catalog.isInstalled(id));
     }
 
+    // Opt-in, on the GPU: the app's Generator drives BrokkrWorker.exe (beside
+    // this test) through a picture, then a cancelled batch, then frees the GPU.
+    // BROKKR_GPU_MODEL=<installed id>, BROKKR_NET_DIR=<models folder>.
+    void generateForReal()
+    {
+        const QString id = qEnvironmentVariable("BROKKR_GPU_MODEL");
+        const QString dir = qEnvironmentVariable("BROKKR_NET_DIR");
+        if (id.isEmpty() || dir.isEmpty())
+            QSKIP("Set BROKKR_GPU_MODEL and BROKKR_NET_DIR to generate on the GPU");
+        AppSettings settings;
+        settings.setModelsFolder(dir);
+        settings.setOutputFolder(tmp_.filePath("out"));
+        Downloads downloads;
+        Catalog catalog(&settings, &downloads);
+        QVERIFY(catalog.load(shippedCatalog()));
+        QVERIFY2(catalog.isInstalled(id), "the model isn't downloaded");
+        Generator gen(&settings, &catalog);
+        QSignalSpy saved(&gen, &Generator::imageSaved);
+        QSignalSpy messages(&gen, &Generator::message);
+
+        QVERIFY(gen.generate({{"model", id}, {"prompt", "an old chipped butcher knife on a wooden board"},
+                              {"width", 768}, {"height", 512}, {"seed", 7}}));
+        QVERIFY(gen.busy());
+        QTRY_VERIFY_WITH_TIMEOUT(!gen.busy(), 5 * 60 * 1000);
+        QVERIFY2(messages.isEmpty(), qPrintable(messages.isEmpty() ? QString() : messages.first().first().toString()));
+        QCOMPARE(saved.size(), 1);
+        const QString path = saved.first().first().toString();
+        QCOMPARE(QImage(path).size(), QSize(768, 512));
+        const QVariantMap info = Gallery::readInfo(path);
+        QCOMPARE(info.value("seed").toLongLong(), 7);
+        QCOMPARE(info.value("model").toString(), id);
+        QCOMPARE(gen.state(), QString("ready"));        // the model stays loaded
+
+        // A batch of eight, cancelled as soon as the first steps run.
+        saved.clear();
+        QVERIFY(gen.generate({{"model", id}, {"prompt", "a cast iron anvil"}, {"count", 8}}));
+        QTRY_VERIFY_WITH_TIMEOUT(gen.progress() > 0, 60 * 1000);
+        gen.cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(!gen.busy(), 60 * 1000);
+        QVERIFY2(saved.size() < 8, "the cancel didn't stop the batch");
+
+        gen.freeGpu();
+        QCOMPARE(gen.state(), QString("stopped"));
+    }
+
     void hfTokenIsNotStoredInPlainText()
     {
         AppSettings settings;

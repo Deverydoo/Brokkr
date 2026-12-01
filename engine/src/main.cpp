@@ -51,8 +51,17 @@ void onLog(sd_log_level_t level, const char* text, void*)
 int main(int argc, char* argv[])
 {
 #ifdef _WIN32
-    _setmode(_fileno(stdout), _O_BINARY);   // no CRLF translation inside JSON lines
+    // The protocol gets a private copy of stdout, and stdout itself then goes
+    // to stderr: stable-diffusion.cpp draws progress bars with printf, and
+    // nothing a library prints may land between two events.
     _setmode(_fileno(stdin), _O_BINARY);
+    const int protocolFd = _dup(_fileno(stdout));
+    if (protocolFd >= 0) {
+        _setmode(protocolFd, _O_BINARY);   // no CRLF translation inside JSON lines
+        protocol::setOutput(_fdopen(protocolFd, "wb"));
+        std::fflush(stdout);
+        _dup2(_fileno(stderr), _fileno(stdout));
+    }
 #endif
     QCoreApplication app(argc, argv);
     sd_set_log_callback(&onLog, nullptr);

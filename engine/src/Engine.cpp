@@ -281,7 +281,11 @@ void Engine::generate(const QJsonObject& request)
         if (img.isNull())
             continue;
         const char* infoC = sd_result_get_generation_info(result, i);
-        const QString dgl = infoC ? QString::fromUtf8(infoC) : QString();
+        QString dgl = infoC ? QString::fromUtf8(infoC) : QString();
+        // The program names model files by full path ("C:\\Users\\<name>\\..."):
+        // only the file names go into a picture that may be shared.
+        static const QRegularExpression pathRe(QStringLiteral(R"re("(?:[A-Za-z]:|\\\\)[^"]*[\\/]([^"\\/]+)")re"));
+        dgl.replace(pathRe, QStringLiteral("\"\\1\""));
         qint64 imageSeed = seed + qint64(i);
         const auto m = seedRe.match(dgl);
         if (m.hasMatch())
