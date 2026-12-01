@@ -15,6 +15,10 @@ qt_add_library(brokkr_ui STATIC
     src/Generator.cpp
     src/Log.h
     src/Log.cpp
+    src/VideoReader.h
+    src/VideoReader.cpp
+    src/VideoView.h
+    src/VideoView.cpp
 )
 target_include_directories(brokkr_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(brokkr_ui PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Network crypt32)

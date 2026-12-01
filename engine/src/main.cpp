@@ -23,6 +23,12 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <mfapi.h>
+#pragma comment(lib, "mfplat.lib")
 #endif
 
 namespace {
@@ -65,6 +71,11 @@ int main(int argc, char* argv[])
 #endif
     QCoreApplication app(argc, argv);
     sd_set_log_callback(&onLog, nullptr);
+#ifdef _WIN32
+    // Media Foundation writes the MP4s (Mp4Writer); videos are saved on this thread.
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    MFStartup(MF_VERSION, MFSTARTUP_LITE);
+#endif
 
     Engine engine;
     protocol::send({{"type", "ready"},

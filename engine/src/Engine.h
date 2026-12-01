@@ -36,6 +36,8 @@ private:
     std::atomic<bool> busy_{false};
     std::atomic<bool> cancelled_{false};
 
+    void saveVideo(sd_result_t* result, const QString& id, const QJsonObject& params, const QJsonObject& meta,
+                   const QString& outDir, qint64 seed);
     static void onProgress(const sd_generation_progress_t* p, void* self);
     static void onPreview(int step, int frameCount, const sd_tensor_t* const* frames, bool noisy, void* self);
 };

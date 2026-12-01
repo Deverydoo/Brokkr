@@ -18,3 +18,6 @@ inline constexpr const char kImg2ImgModel[] = R"({"id":"q","name":"Q","abilities
             "defaults":{"sample.steps":30,"sample.guidance.txt_cfg":2.5},"ui":{"negativePrompt":true,"guidance":true,"maxRefs":0}})";
 
 inline constexpr const char kPictureMeta[] = R"({"model":"z-image-turbo","prompt":"knife","seed":123,"width":8,"height":8})";
+inline constexpr const char kVideoModel[] = R"({"id":"w","name":"W","kind":"video","abilities":["video","video-start"],
+    "defaults":{"sample.steps":30,"sample.guidance.txt_cfg":5.0,"width":1280,"height":704,"video_frames":49,"fps":24},
+    "ui":{"negativePrompt":true,"guidance":true,"maxRefs":0,"frameStep":4,"maxSeconds":5}})";

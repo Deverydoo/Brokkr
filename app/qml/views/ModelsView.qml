@@ -12,7 +12,6 @@ Item {
     ListView {
         id: list
         anchors.fill: parent
-        anchors.topMargin: Theme.size.paddingLarge
         clip: true
         spacing: Theme.size.gap
         model: catalog
@@ -22,6 +21,7 @@ Item {
             width: Math.min(list.width - 2 * Theme.size.paddingLarge, Theme.size.contentMaxWidth)
             x: (list.width - width) / 2
             spacing: Theme.size.gap
+            Item { implicitHeight: Theme.size.gap }
             Text {
                 text: "Models"
                 color: Theme.color.text
@@ -41,8 +41,9 @@ Item {
             }
         }
 
-        delegate: Rectangle {
-            id: card
+        // A full-width row holding the centred card (ListView places its delegates at x 0).
+        delegate: Item {
+            id: row
             required property string modelId
             required property string name
             required property string family
@@ -57,9 +58,28 @@ Item {
             required property real progress
             required property string progressText
             required property string error
+            width: list.width
+            implicitHeight: card.implicitHeight
+
+        Rectangle {
+            id: card
+            readonly property string modelId: row.modelId
+            readonly property string name: row.name
+            readonly property string family: row.family
+            readonly property string description: row.description
+            readonly property var abilities: row.abilities
+            readonly property int vramGb: row.vramGb
+            readonly property string licenseName: row.licenseName
+            readonly property string licenseUrl: row.licenseUrl
+            readonly property bool commercial: row.commercial
+            readonly property string sizeText: row.sizeText
+            readonly property string modelState: row.modelState
+            readonly property real progress: row.progress
+            readonly property string progressText: row.progressText
+            readonly property string error: row.error
 
             width: Math.min(list.width - 2 * Theme.size.paddingLarge, Theme.size.contentMaxWidth)
-            x: (list.width - width) / 2
+            anchors.horizontalCenter: parent.horizontalCenter
             implicitHeight: body.implicitHeight + 2 * Theme.size.padding
             radius: Theme.size.radiusLarge
             color: Theme.color.pane
@@ -131,7 +151,7 @@ Item {
                     spacing: Theme.size.gapSmall
                     Badge { visible: card.abilities.indexOf("text") >= 0; text: "From a prompt"; tint: Theme.color.abilityText }
                     Badge { visible: card.abilities.indexOf("edit") >= 0; text: "Edits pictures"; tint: Theme.color.abilityEdit }
-                    Badge { visible: card.abilities.indexOf("img2img") >= 0; text: "Starts from a picture"; tint: Theme.color.abilityText }
+                    Badge { visible: (card.abilities.indexOf("img2img") >= 0 || card.abilities.indexOf("video-start") >= 0); text: "Starts from a picture"; tint: Theme.color.abilityText }
                     Badge { visible: card.abilities.indexOf("video") >= 0; text: "Video"; tint: Theme.color.abilityVideo }
                     Badge {
                         text: card.commercial ? "Commercial use OK" : "Personal use"
@@ -190,6 +210,7 @@ Item {
                     text: card.error
                 }
             }
+        }
         }
         footer: Item { implicitHeight: Theme.size.paddingLarge }
     }

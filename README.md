@@ -1,12 +1,12 @@
 # Brokkr
 
-Make pictures on your own graphics card, with open models. Nothing you make
+Make pictures and videos on your own graphics card, with open models. Nothing you make
 leaves your PC, and nothing between you and the model decides what you're
 allowed to draw.
 
 Brokkr is a Windows desktop app (Qt 6) around
 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), a
-C/C++ engine for modern image and video models. Video is next.
+C/C++ engine for modern image and video models.
 
 ## What it does
 
@@ -15,6 +15,9 @@ C/C++ engine for modern image and video models. Video is next.
   form while it works.
 - **Edit:** models that edit (FLUX.3/FLUX.2 Klein, Qwen-Image Edit, Qwen-Image
   2.1) take reference pictures: describe the change.
+- **Video:** describe a clip, or give it a starting picture (Wan 2.2). It
+  plays on the Create page; "Open" plays it with sound in your video player.
+  Videos are saved as MP4.
 - **Gallery:** everything you've made. Each PNG remembers its prompt, model and
   seed, so "Use these settings" brings any picture back to the Create page.
 - **Models:** a catalog with what each model is good at, its size, the graphics
@@ -35,6 +38,7 @@ C/C++ engine for modern image and video models. Video is next.
 | Qwen-Image 2512 | complex scenes, lettering | Apache 2.0 |
 | Qwen-Image Edit 2509 | editing from a sentence | Apache 2.0 |
 | Qwen-Image 2.1 | top quality, text and edits | Qwen Research Licence (non-commercial) |
+| Wan 2.2 TI2V 5B | video from a prompt or a picture, 720p | Apache 2.0 |
 
 Each model's licence is its own: Brokkr shows it on the Models page and
 doesn't change it.

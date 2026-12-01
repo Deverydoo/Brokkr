@@ -6,9 +6,12 @@
 #include "Downloads.h"
 #include "Gallery.h"
 #include "Generator.h"
+#include "Mp4Writer.h"
+#include "VideoReader.h"
 
 #include <QFile>
 #include <QImage>
+#include <QPainter>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -17,6 +20,14 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <mfapi.h>
+#endif
 
 #include "test_data.h"
 
@@ -166,6 +177,57 @@ private slots:
         QVERIFY(!req.value("inputs").toObject().contains("ref_images"));   // no reference support
     }
 
+    // Video models: the length in seconds becomes a frame count of the form
+    // 4n + 1, there is no batch, and a start picture is the init image.
+    void buildRequestForVideo()
+    {
+        const QVariantMap model = QJsonDocument::fromJson(kVideoModel).object().toVariantMap();
+        const QVariantMap form{{"prompt", "sparks"}, {"seconds", 2.0}, {"count", 3}, {"initImage", "C:/start.png"},
+                               {"width", 1280}, {"height", 704}};
+        const QJsonObject req = Generator::buildRequest(form, model, "9", "C:/out");
+        const QJsonObject p = req.value("params").toObject();
+        QCOMPARE(req.value("kind").toString(), QString("video"));
+        QCOMPARE(p.value("video_frames").toInt(), 49);          // 2 s at 24 fps = 48, then 4n + 1
+        QCOMPARE(p.value("fps").toInt(), 24);
+        QVERIFY(!p.contains("batch_count"));
+        QVERIFY(!p.contains("strength"));                         // not img2img
+        QCOMPARE(req.value("inputs").toObject().value("init_image").toString(), QString("C:/start.png"));
+        QCOMPARE(req.value("meta").toObject().value("kind").toString(), QString("video"));
+    }
+
+    // An MP4 written by the worker's writer reads back in the app's reader:
+    // the right size, frame count and orientation (top stays on top).
+    void mp4RoundTrip()
+    {
+        MFStartup(MF_VERSION, MFSTARTUP_LITE);
+        const QString path = tmp_.filePath("clip.mp4");
+        Mp4Writer w;
+        QString err;
+        if (!w.open(path, 320, 240, 24, 0, 0, &err))
+            QSKIP(qPrintable("This Windows has no Media Foundation H.264 encoder: " + err));   // some server images
+        QImage frame(320, 240, QImage::Format_RGB888);
+        frame.fill(Qt::blue);
+        QPainter(&frame).fillRect(0, 0, 320, 120, Qt::red);     // the top half red
+        for (int i = 0; i < 12; ++i)
+            QVERIFY(w.addFrame(frame.constBits(), int(frame.bytesPerLine())));
+        QVERIFY2(w.finish(&err), qPrintable(err));
+
+        VideoReader r;
+        QVERIFY2(r.open(path, &err), qPrintable(err));
+        QCOMPARE(r.size(), QSize(320, 240));
+        int frames = 0;
+        QImage first;
+        for (QImage f = r.next(); !f.isNull(); f = r.next()) {
+            if (frames == 0) first = f;
+            ++frames;
+        }
+        QCOMPARE(frames, 12);
+        const QColor top = first.pixelColor(160, 40), bottom = first.pixelColor(160, 200);
+        QVERIFY2(top.red() > 180 && top.blue() < 80, qPrintable(QString("top %1").arg(top.name())));
+        QVERIFY2(bottom.blue() > 180 && bottom.red() < 80, qPrintable(QString("bottom %1").arg(bottom.name())));
+        QVERIFY(!VideoReader::firstFrame(path).isNull());
+    }
+
     // Each picture carries what made it; the Gallery reads it back.
     void galleryReadsPictureSettings()
     {
@@ -259,6 +321,46 @@ private slots:
 
         gen.freeGpu();
         QCOMPARE(gen.state(), QString("stopped"));
+    }
+
+    // Opt-in, on the GPU: a short video through the Generator. The MP4 plays
+    // back in the app's reader and its settings come back from the sidecar.
+    // BROKKR_GPU_VIDEO_MODEL=<installed id>, BROKKR_NET_DIR=<models folder>.
+    void generateVideoForReal()
+    {
+        const QString id = qEnvironmentVariable("BROKKR_GPU_VIDEO_MODEL");
+        const QString dir = qEnvironmentVariable("BROKKR_NET_DIR");
+        if (id.isEmpty() || dir.isEmpty())
+            QSKIP("Set BROKKR_GPU_VIDEO_MODEL and BROKKR_NET_DIR to make a video on the GPU");
+        MFStartup(MF_VERSION, MFSTARTUP_LITE);
+        AppSettings settings;
+        settings.setModelsFolder(dir);
+        settings.setOutputFolder(tmp_.filePath("video"));
+        Downloads downloads;
+        Catalog catalog(&settings, &downloads);
+        QVERIFY(catalog.load(shippedCatalog()));
+        QVERIFY2(catalog.isInstalled(id), "the model isn't downloaded");
+        Generator gen(&settings, &catalog);
+        QSignalSpy saved(&gen, &Generator::imageSaved);
+        QSignalSpy messages(&gen, &Generator::message);
+        QVERIFY(gen.generate({{"model", id}, {"prompt", "sparks fly from a hammer striking a glowing blade"},
+                              {"width", 640}, {"height", 352}, {"steps", 12}, {"seconds", 1.0}, {"seed", 5}}));
+        QTRY_VERIFY_WITH_TIMEOUT(!gen.busy(), 15 * 60 * 1000);
+        QVERIFY2(messages.isEmpty(), qPrintable(messages.isEmpty() ? QString() : messages.first().first().toString()));
+        QCOMPARE(saved.size(), 1);
+        const QString path = saved.first().first().toString();
+        QVERIFY(path.endsWith(".mp4"));
+        VideoReader r;
+        QVERIFY(r.open(path));
+        QCOMPARE(r.size(), QSize(640, 352));
+        int frames = 0;
+        while (!r.next().isNull()) ++frames;
+        QCOMPARE(frames, 25);                                   // 1 s at 24 fps, as 4n + 1
+        const QVariantMap info = Gallery::readInfo(path);
+        QCOMPARE(info.value("seed").toLongLong(), 5);
+        QCOMPARE(info.value("frames").toInt(), 25);
+        QCOMPARE(info.value("kind").toString(), QString("video"));
+        gen.freeGpu();
     }
 
     void hfTokenIsNotStoredInPlainText()

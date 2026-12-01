@@ -16,7 +16,7 @@ class Gallery : public QAbstractListModel
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
-    enum Role { PathRole = Qt::UserRole + 1, UrlRole, NameRole, ModifiedRole };
+    enum Role { PathRole = Qt::UserRole + 1, UrlRole, NameRole, ModifiedRole, VideoRole };
 
     explicit Gallery(AppSettings* settings, QObject* parent = nullptr);
 
@@ -35,6 +35,9 @@ public:
     Q_INVOKABLE QString urlToPath(const QUrl& url) const;
 
     static QVariantMap readInfo(const QString& path);
+    static bool isVideo(const QString& path);
+    static QString sidecarOf(const QString& path);      // "<name>.brokkr.json" beside a video
+    Q_INVOKABLE void openExternally(const QString& path) const;   // the system player (with sound)
 
 signals:
     void countChanged();

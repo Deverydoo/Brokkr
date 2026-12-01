@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "Mp4Writer.h"
 #include "Protocol.h"
 
 #include <QCoreApplication>
@@ -115,12 +116,20 @@ QString infotext(const QJsonObject& params, qint64 seed, const QJsonObject& meta
     return s + QLatin1Char('\n') + parts.join(QStringLiteral(", "));
 }
 
-QString uniquePath(const QString& dir, const QString& base)
+QString uniquePath(const QString& dir, const QString& base, const QString& ext = QStringLiteral("png"))
 {
-    QString path = QDir(dir).filePath(base + QStringLiteral(".png"));
+    QString path = QDir(dir).filePath(base + QLatin1Char('.') + ext);
     for (int n = 2; QFileInfo::exists(path); ++n)
-        path = QDir(dir).filePath(QStringLiteral("%1-%2.png").arg(base).arg(n));
+        path = QDir(dir).filePath(QStringLiteral("%1-%2.%3").arg(base).arg(n).arg(ext));
     return path;
+}
+
+// The program stable-diffusion.cpp ran names model files by full path
+// ("C:\\Users\\<name>\\..."): only the file names go into what may be shared.
+QString stripPaths(QString dgl)
+{
+    static const QRegularExpression pathRe(QStringLiteral(R"re("(?:[A-Za-z]:|\\\\)[^"]*[\\/]([^"\\/]+)")re"));
+    return dgl.replace(pathRe, QStringLiteral("\"\\1\""));
 }
 
 }  // namespace
@@ -163,8 +172,8 @@ bool Engine::load(const QJsonObject& model, QString* error)
         return false;
 
     // Creation is lazy: this probe is where a missing or wrong file shows.
-    if (!sd_ctx_supports_image_generation(ctx)) {
-        *error = QStringLiteral("This model can't make images: %1").arg(lastError());
+    if (!sd_ctx_supports_image_generation(ctx) && !sd_ctx_supports_video_generation(ctx)) {
+        *error = QStringLiteral("stable-diffusion.cpp doesn't recognise this model: %1").arg(lastError());
         sd_ctx_free(ctx);
         return false;
     }
@@ -212,8 +221,9 @@ void Engine::generate(const QJsonObject& request)
     if (seed < 0)
         seed = QRandomGenerator::global()->bounded(1, 2147483647);
 
+    const bool isVideo = request.value("kind").toString() == QLatin1String("video");
     QString err;
-    sd_img_gen_opt_t* opt = sd_img_gen_opt_create();
+    sd_opt_t* opt = isVideo ? sd_vid_gen_opt_create() : sd_img_gen_opt_create();
     std::vector<sd_tensor_t*> tensors;
     auto cleanup = [&] {
         for (sd_tensor_t* t : tensors) sd_tensor_free(t);
@@ -224,7 +234,9 @@ void Engine::generate(const QJsonObject& request)
         err = QStringLiteral("seed: %1").arg(lastError());
         ok = false;
     }
-    for (const char* key : {"init_image", "mask_image", "control_image"}) {
+    const std::vector<const char*> imageKeys = isVideo ? std::vector<const char*>{"init_image", "end_image"}
+                                                       : std::vector<const char*>{"init_image", "mask_image", "control_image"};
+    for (const char* key : imageKeys) {
         const QString path = inputs.value(QLatin1String(key)).toString();
         if (!ok || path.isEmpty())
             continue;
@@ -233,7 +245,7 @@ void Engine::generate(const QJsonObject& request)
         if (t) tensors.push_back(t);
         if (!ok && err.isEmpty()) err = QStringLiteral("%1: %2").arg(QLatin1String(key), lastError());
     }
-    if (ok && inputs.value("ref_images").isArray()) {
+    if (ok && !isVideo && inputs.value("ref_images").isArray()) {
         std::vector<const sd_tensor_t*> refs;
         for (const QJsonValue& p : inputs.value("ref_images").toArray()) {
             sd_tensor_t* t = imageTensor(p.toString(), &err);
@@ -259,7 +271,7 @@ void Engine::generate(const QJsonObject& request)
     sd_set_preview_callback(&Engine::onPreview, "proj", 1, true, false, this);
     sd_result_t* result = nullptr;
     busy_ = true;
-    const sd_status_t status = sd_generate_image(ctx_, opt, &result);
+    const sd_status_t status = isVideo ? sd_generate_video(ctx_, opt, &result) : sd_generate_image(ctx_, opt, &result);
     busy_ = false;
     sd_set_preview_callback(nullptr, "none", 1, false, false, nullptr);
     const QString genError = status == SD_STATUS_OK ? QString() : lastError();
@@ -272,6 +284,14 @@ void Engine::generate(const QJsonObject& request)
         return;
     }
 
+    if (isVideo) {
+        if (!cancelled && result)
+            saveVideo(result, id, params, meta, outDir, seed);
+        sd_result_free(result);
+        protocol::send({{"type", "done"}, {"id", id}, {"cancelled", cancelled}});
+        return;
+    }
+
     // Save what came back (a cancelled batch can still hold finished images).
     const size_t count = result ? sd_result_get_image_count(result) : 0;
     static const QRegularExpression seedRe(QStringLiteral(R"(\bseed\s*[=:]\s*(\d+))"));
@@ -281,11 +301,7 @@ void Engine::generate(const QJsonObject& request)
         if (img.isNull())
             continue;
         const char* infoC = sd_result_get_generation_info(result, i);
-        QString dgl = infoC ? QString::fromUtf8(infoC) : QString();
-        // The program names model files by full path ("C:\\Users\\<name>\\..."):
-        // only the file names go into a picture that may be shared.
-        static const QRegularExpression pathRe(QStringLiteral(R"re("(?:[A-Za-z]:|\\\\)[^"]*[\\/]([^"\\/]+)")re"));
-        dgl.replace(pathRe, QStringLiteral("\"\\1\""));
+        const QString dgl = infoC ? stripPaths(QString::fromUtf8(infoC)) : QString();
         qint64 imageSeed = seed + qint64(i);
         const auto m = seedRe.match(dgl);
         if (m.hasMatch())
@@ -308,6 +324,91 @@ void Engine::generate(const QJsonObject& request)
     }
     sd_result_free(result);
     protocol::send({{"type", "done"}, {"id", id}, {"cancelled", cancelled}});
+}
+
+void Engine::saveVideo(sd_result_t* result, const QString& id, const QJsonObject& params, const QJsonObject& meta,
+                       const QString& outDir, qint64 seed)
+{
+    const size_t frames = sd_result_get_image_count(result);
+    if (frames == 0) {
+        protocol::error(id, QStringLiteral("The model returned no frames."));
+        return;
+    }
+    int fps = sd_result_get_fps(result);
+    if (fps <= 0) fps = params.value("fps").toInt(16);
+    const QImage first = tensorImage(sd_result_get_image(result, 0));
+    if (first.isNull()) {
+        protocol::error(id, QStringLiteral("The model returned frames Brokkr can't read."));
+        return;
+    }
+
+    // Sound, when the model makes it (F32 [channels, samples], interleaved).
+    std::vector<float> audio;
+    int audioRate = 0, channels = 0;
+    if (const sd_audio_t* a = sd_result_get_audio(result); a && a->data && sd_tensor_rank(a->data) == 2
+        && sd_tensor_type(a->data) == SD_TENSOR_F32 && a->sample_rate > 0) {
+        channels = int(sd_tensor_dim(a->data, 0));
+        const size_t n = size_t(sd_tensor_dim(a->data, 1));
+        const float* data = static_cast<const float*>(sd_tensor_data(a->data));
+        if (channels == 1 || channels == 2) {
+            audio.assign(data, data + n * size_t(channels));
+            audioRate = int(a->sample_rate);
+        } else {
+            channels = 0;
+        }
+    }
+
+    const char* infoC = sd_result_get_generation_info(result, 0);
+    const QString dgl = infoC ? stripPaths(QString::fromUtf8(infoC)) : QString();
+    static const QRegularExpression seedRe(QStringLiteral(R"(\bseed\s*[=:]\s*(\d+))"));
+    if (const auto m = seedRe.match(dgl); m.hasMatch())
+        seed = m.captured(1).toLongLong();
+
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+    const QString path = uniquePath(outDir, QStringLiteral("%1-%2").arg(stamp).arg(seed), QStringLiteral("mp4"));
+    protocol::send({{"type", "progress"}, {"id", id}, {"stage", "encoding"}, {"step", 0}, {"steps", qint64(frames)}});
+    Mp4Writer writer;
+    QString err;
+    if (!writer.open(path, first.width(), first.height(), fps, audioRate, channels, &err)) {
+        protocol::error(id, err);
+        return;
+    }
+    for (size_t i = 0; i < frames; ++i) {
+        QImage img = tensorImage(sd_result_get_image(result, i));
+        if (img.size() != first.size()) img = img.scaled(first.size());
+        img = img.convertToFormat(QImage::Format_RGB888);
+        if (!writer.addFrame(img.constBits(), int(img.bytesPerLine()))) {
+            writer.finish(&err);
+            QFile::remove(path);
+            protocol::error(id, QStringLiteral("Encoding frame %1 failed.").arg(i + 1));
+            return;
+        }
+        if (i % 8 == 7)
+            protocol::send({{"type", "progress"}, {"id", id}, {"stage", "encoding"}, {"step", qint64(i + 1)}, {"steps", qint64(frames)}});
+    }
+    if (!audio.empty() && !writer.addAudio(audio))
+        protocol::send({{"type", "notice"}, {"id", id}, {"message", QStringLiteral("The sound couldn't be added to the video.")}});
+    if (!writer.finish(&err)) {
+        QFile::remove(path);
+        protocol::error(id, err);
+        return;
+    }
+
+    // What made it, beside the video (MP4 has no handy place for it).
+    QJsonObject sidecar = meta;
+    sidecar.insert("seed", seed);
+    sidecar.insert("kind", "video");
+    sidecar.insert("frames", qint64(frames));
+    sidecar.insert("fps", fps);
+    sidecar.insert("sound", !audio.empty());
+    sidecar.insert("parameters", infotext(params, seed, meta));
+    if (!dgl.isEmpty()) sidecar.insert("dgl", dgl);
+    QFile side(QFileInfo(path).path() + QLatin1Char('/') + QFileInfo(path).completeBaseName() + QStringLiteral(".brokkr.json"));
+    if (side.open(QIODevice::WriteOnly))
+        side.write(QJsonDocument(sidecar).toJson());
+
+    protocol::send({{"type", "video"}, {"id", id}, {"path", path}, {"seed", seed}, {"frames", qint64(frames)},
+                    {"fps", fps}, {"sound", !audio.empty()}});
 }
 
 void Engine::onProgress(const sd_generation_progress_t* p, void* self)

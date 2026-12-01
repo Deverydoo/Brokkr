@@ -18,8 +18,12 @@ Item {
     }
     readonly property var ui: model ? (model.ui || {}) : {}
     readonly property var defaults: model ? (model.defaults || {}) : {}
+    readonly property bool isVideo: model !== null && model.kind === "video"
     readonly property bool canEdit: model !== null && (ui.maxRefs || 0) > 0
-    readonly property bool canStartFrom: model !== null && (model.abilities || []).indexOf("img2img") >= 0
+    readonly property bool canStartFrom: model !== null && ((model.abilities || []).indexOf("img2img") >= 0
+                                                            || (model.abilities || []).indexOf("video-start") >= 0)
+    readonly property int fps: defaults.fps || 24
+    property real seconds: 2
 
     readonly property var aspects: [
         { label: "1:1", w: 1, h: 1 }, { label: "4:3", w: 4, h: 3 }, { label: "3:4", w: 3, h: 4 },
@@ -53,8 +57,9 @@ Item {
         steps = defaults["sample.steps"] || 20
         guidance = defaults["sample.guidance.txt_cfg"] || 1.0
         longSide = Math.max(defaults.width || 1024, defaults.height || 1024)
+        if (isVideo) seconds = Math.round((defaults.video_frames || 49) / fps * 2) / 2
     }
-    onModelChanged: if (model) { modelId = model.id; useModelDefaults() }
+    onModelChanged: if (model) useModelDefaults()
 
     function addReference(path) {
         if (canStartFrom && !canEdit) { initImage = path; return }
@@ -84,15 +89,16 @@ Item {
         if (info.steps) steps = info.steps
         if (info.guidance) guidance = info.guidance
         if (info.seed !== undefined) { seedText = String(info.seed); lockSeed = true }
+        if (info.frames && info.fps) seconds = Math.max(0.5, Math.round(info.frames / info.fps * 2) / 2)
     }
 
     function form() {
         return {
-            model: modelId, prompt: prompt.text, negative: negative.text,
+            model: model ? model.id : "", prompt: prompt.text, negative: negative.text,
             width: imageWidth, height: imageHeight, steps: steps, guidance: guidance,
             seed: lockSeed && /^\d+$/.test(seedText) ? Number(seedText) : -1,
             count: count, refs: canEdit ? refs : [], initImage: canStartFrom ? initImage : "",
-            strength: strength
+            strength: strength, seconds: seconds
         }
     }
 
@@ -199,12 +205,16 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: Theme.size.gapSmall
                                 Badge {
-                                    visible: root.model && root.model.abilities.indexOf("text") >= 0
+                                    visible: root.model && root.model.abilities.indexOf("text") >= 0 && !root.isVideo
                                     text: "From a prompt"; tint: Theme.color.abilityText
                                 }
                                 Badge {
                                     visible: root.canEdit
                                     text: "Edits pictures"; tint: Theme.color.abilityEdit
+                                }
+                                Badge {
+                                    visible: root.isVideo
+                                    text: "Video"; tint: Theme.color.abilityVideo
                                 }
                                 Badge {
                                     visible: root.model && !root.model.license.commercial
@@ -226,7 +236,9 @@ Item {
                                 AppTextArea {
                                     id: prompt
                                     wrapMode: TextEdit.Wrap
-                                    placeholderText: root.canEdit && root.refs.length > 0
+                                    placeholderText: root.isVideo
+                                                     ? "A blacksmith hammers a glowing blade on an anvil, sparks flying, slow camera push in"
+                                                     : root.canEdit && root.refs.length > 0
                                                      ? "Make the jacket red and add snow"
                                                      : "An old kitchen butcher knife with a chipped blade on a worn wooden board, soft window light"
                                     Keys.onReturnPressed: (e) => {
@@ -269,6 +281,7 @@ Item {
                                 text: root.canEdit
                                       ? "Up to " + root.ui.maxRefs + ". Drop pictures here, or use one from the Gallery."
                                         + (root.ui.refsRequired ? " This model needs at least one." : "")
+                                      : root.isVideo ? "Optional. The video starts from this picture and moves the way you describe."
                                       : "Optional. Brokkr keeps its layout and colours and redraws it from your description."
                             }
                             DropArea {
@@ -323,7 +336,7 @@ Item {
                                 }
                             }
                             NumberField {
-                                visible: root.canStartFrom && !root.canEdit && root.initImage !== ""
+                                visible: root.canStartFrom && !root.canEdit && !root.isVideo && root.initImage !== ""
                                 Layout.fillWidth: true
                                 label: "How much to change it (0.05 keeps it almost as is, 1 redraws it all)"
                                 value: root.strength; from: 0.05; to: 1; stepSize: 0.05; decimals: 2
@@ -414,10 +427,19 @@ Item {
                                 }
                                 NumberField {
                                     Layout.fillWidth: true
+                                    visible: !root.isVideo
                                     label: "Pictures"
                                     tip: "How many to make, each with its own seed"
                                     value: root.count; from: 1; to: 8
                                     onValueModified: (v) => root.count = v
+                                }
+                                NumberField {
+                                    Layout.fillWidth: true
+                                    visible: root.isVideo
+                                    label: "Length (seconds)"
+                                    tip: "Longer takes longer: roughly a minute or more per second of video, and more graphics memory."
+                                    value: root.seconds; from: 0.5; to: root.ui.maxSeconds || 5; stepSize: 0.5; decimals: 1
+                                    onValueModified: (v) => root.seconds = v
                                 }
                             }
                             Text {
@@ -471,7 +493,7 @@ Item {
                             implicitHeight: Theme.size.generateHeight
                             variant: generator.busy ? "normal" : "primary"
                             enabled: root.model !== null
-                            text: generator.busy ? "Stop" : "Generate"
+                            text: generator.busy ? "Stop" : root.isVideo ? "Generate video" : "Generate"
                             glyph: generator.busy ? Icons.stop : Icons.play
                             tip: generator.busy ? "Esc" : "Ctrl+Enter"
                             onClicked: generator.busy ? generator.cancel() : root.generate()
@@ -505,6 +527,7 @@ Item {
 
             readonly property string current: root.shownImage !== "" ? root.shownImage
                                             : generator.sessionImages.length > 0 ? generator.sessionImages[0] : ""
+            readonly property bool currentIsVideo: current.toLowerCase().endsWith(".mp4")
 
             Rectangle {
                 id: canvas
@@ -521,11 +544,20 @@ Item {
                     smooth: true
                     mipmap: true
                     cache: false
+                    visible: !playing.visible
                     source: generator.busy && generator.previewUrl !== "" ? generator.previewUrl
-                          : picture.current !== "" ? "file:///" + picture.current : ""
+                          : picture.current !== "" && !picture.currentIsVideo ? "file:///" + picture.current : ""
+                }
+                VideoView {
+                    id: playing
+                    anchors.fill: parent
+                    anchors.margins: Theme.size.paddingLarge
+                    visible: !(generator.busy && generator.previewUrl !== "") && picture.currentIsVideo
+                    source: picture.currentIsVideo ? picture.current : ""
+                    playing: visible
                 }
                 Column {
-                    visible: shown.source == ""
+                    visible: shown.source == "" && !playing.visible
                     anchors.centerIn: parent
                     spacing: Theme.size.gap
                     Glyph {
@@ -549,13 +581,20 @@ Item {
                     anchors { top: parent.top; right: parent.right; margins: Theme.size.padding }
                     spacing: Theme.size.gapSmall
                     AppButton {
-                        visible: root.canEdit || root.canStartFrom
+                        visible: picture.currentIsVideo
+                        text: "Open"
+                        glyph: Icons.play
+                        tip: "Play it in your video player, with sound"
+                        onClicked: gallery.openExternally(picture.current)
+                    }
+                    AppButton {
+                        visible: (root.canEdit || root.canStartFrom) && !picture.currentIsVideo
                         text: "Work from this"
                         glyph: Icons.add
                         tip: "Use this picture as a reference for the next one"
                         onClicked: root.addReference(picture.current)
                     }
-                    IconButton { glyph: Icons.copy; tip: "Copy the picture"; onClicked: gallery.copyImage(picture.current) }
+                    IconButton { visible: !picture.currentIsVideo; glyph: Icons.copy; tip: "Copy the picture"; onClicked: gallery.copyImage(picture.current) }
                     IconButton { glyph: Icons.folder; tip: "Show in its folder"; onClicked: gallery.reveal(picture.current) }
                 }
             }
@@ -585,7 +624,9 @@ Item {
                         Image {
                             anchors.fill: parent
                             anchors.margins: Theme.size.focusWidth
-                            source: "file:///" + tile.modelData
+                            source: tile.modelData.toLowerCase().endsWith(".mp4")
+                                    ? "image://videoposter/" + encodeURIComponent(tile.modelData)
+                                    : "file:///" + tile.modelData
                             sourceSize.width: Theme.size.thumbSize * 2
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true

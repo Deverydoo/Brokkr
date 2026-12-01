@@ -11,6 +11,8 @@
 #include <QLoggingCategory>
 #include <QUrl>
 
+#include <cmath>
+
 Q_LOGGING_CATEGORY(lcEngine, "brokkr.engine")
 
 Generator::Generator(AppSettings* settings, Catalog* catalog, QObject* parent)
@@ -102,14 +104,27 @@ QJsonObject Generator::buildRequest(const QVariantMap& form, const QVariantMap& 
                                     const QString& outputDir)
 {
     const QVariantMap ui = model.value("ui").toMap();
+    const bool video = model.value("kind").toString() == QLatin1String("video");
     QJsonObject params = QJsonObject::fromVariantMap(model.value("defaults").toMap());
     params.insert("prompt", form.value("prompt").toString());
     if (ui.value("negativePrompt").toBool() && !form.value("negative").toString().trimmed().isEmpty())
         params.insert("negative_prompt", form.value("negative").toString());
-    for (const auto& [formKey, key] : {std::pair{"width", "width"}, {"height", "height"},
-                                       {"steps", "sample.steps"}, {"count", "batch_count"}}) {
+    for (const auto& [formKey, key] : {std::pair{"width", "width"}, {"height", "height"}, {"steps", "sample.steps"}}) {
         const int v = form.value(QLatin1String(formKey)).toInt();
         if (v > 0) params.insert(QLatin1String(key), v);
+    }
+    if (video) {
+        // Length in seconds to frames. Video models want a frame count of the
+        // form step * n + 1 (Wan: 4n + 1).
+        const int fps = params.value("fps").toInt(24);
+        const int step = qMax(1, ui.value("frameStep", 4).toInt());
+        const double seconds = form.value("seconds").toDouble();
+        if (seconds > 0) {
+            const int n = qMax(1, int(std::lround(seconds * fps / step)));
+            params.insert("video_frames", n * step + 1);
+        }
+    } else if (form.value("count").toInt() > 0) {
+        params.insert("batch_count", form.value("count").toInt());
     }
     if (ui.value("guidance").toBool() && form.value("guidance").toDouble() > 0)
         params.insert("sample.guidance.txt_cfg", form.value("guidance").toDouble());
@@ -122,7 +137,9 @@ QJsonObject Generator::buildRequest(const QVariantMap& form, const QVariantMap& 
         inputs.insert("ref_images", QJsonArray::fromStringList(refs.mid(0, maxRefs)));
     const QString init = form.value("initImage").toString();
     const QStringList abilities = model.value("abilities").toStringList();
-    if (!init.isEmpty() && abilities.contains(QLatin1String("img2img"))) {
+    if (!init.isEmpty() && video && abilities.contains(QLatin1String("video-start"))) {
+        inputs.insert("init_image", init);           // the video starts from this picture
+    } else if (!init.isEmpty() && abilities.contains(QLatin1String("img2img"))) {
         inputs.insert("init_image", init);
         params.insert("strength", form.value("strength", 0.75).toDouble());
     }
@@ -135,9 +152,14 @@ QJsonObject Generator::buildRequest(const QVariantMap& form, const QVariantMap& 
                      {"height", params.value("height").toInt()},
                      {"steps", params.value("sample.steps").toInt()},
                      {"guidance", params.value("sample.guidance.txt_cfg").toDouble()}};
-    if (inputs.contains("init_image")) meta.insert("strength", params.value("strength").toDouble());
+    if (params.contains("strength")) meta.insert("strength", params.value("strength").toDouble());
+    if (video) {
+        meta.insert("kind", "video");
+        meta.insert("frames", params.value("video_frames").toInt());
+        meta.insert("fps", params.value("fps").toInt());
+    }
 
-    return {{"cmd", "generate"}, {"id", id}, {"kind", "image"}, {"params", params}, {"inputs", inputs},
+    return {{"cmd", "generate"}, {"id", id}, {"kind", video ? "video" : "image"}, {"params", params}, {"inputs", inputs},
             {"output_dir", QDir::toNativeSeparators(outputDir)}, {"meta", meta}};
 }
 
@@ -274,7 +296,7 @@ void Generator::onEvent(const QJsonObject& ev)
         url.setQuery(QStringLiteral("n=%1").arg(++previewCount_));   // a new URL, so the image reloads
         previewUrl_ = url.toString();
         emit previewChanged();
-    } else if (type == QLatin1String("image")) {
+    } else if (type == QLatin1String("image") || type == QLatin1String("video")) {
         const QString path = ev.value("path").toString();
         sessionImages_.prepend(path);
         emit sessionImagesChanged();

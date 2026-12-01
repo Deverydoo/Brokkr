@@ -32,6 +32,8 @@ qt_add_executable(BrokkrWorker
     src/Engine.cpp
     src/Protocol.h
     src/Protocol.cpp
+    src/Mp4Writer.h
+    src/Mp4Writer.cpp
 )
 target_link_libraries(BrokkrWorker PRIVATE stable-diffusion Qt6::Core Qt6::Gui)
 target_compile_definitions(BrokkrWorker PRIVATE BROKKR_VERSION="${PROJECT_VERSION}")

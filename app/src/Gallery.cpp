@@ -3,8 +3,10 @@
 #include "AppSettings.h"
 
 #include <QClipboard>
+#include <QDesktopServices>
 #include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <QGuiApplication>
 #include <QImage>
@@ -36,7 +38,8 @@ void Gallery::rescan()
 {
     watch();
     QDir dir(settings_->outputFolder());
-    QFileInfoList files = dir.entryInfoList({QStringLiteral("*.png"), QStringLiteral("*.jpg"), QStringLiteral("*.webp")},
+    QFileInfoList files = dir.entryInfoList({QStringLiteral("*.png"), QStringLiteral("*.jpg"), QStringLiteral("*.webp"),
+                                             QStringLiteral("*.mp4")},
                                             QDir::Files, QDir::Time);
     beginResetModel();
     files_ = files;
@@ -55,17 +58,34 @@ QVariant Gallery::data(const QModelIndex& index, int role) const
     case UrlRole: return QUrl::fromLocalFile(f.absoluteFilePath());
     case NameRole: return f.fileName();
     case ModifiedRole: return f.lastModified();
+    case VideoRole: return isVideo(f.absoluteFilePath());
     }
     return {};
 }
 
 QHash<int, QByteArray> Gallery::roleNames() const
 {
-    return {{PathRole, "path"}, {UrlRole, "url"}, {NameRole, "fileName"}, {ModifiedRole, "modified"}};
+    return {{PathRole, "path"}, {UrlRole, "url"}, {NameRole, "fileName"}, {ModifiedRole, "modified"}, {VideoRole, "isVideo"}};
+}
+
+bool Gallery::isVideo(const QString& path)
+{
+    return path.endsWith(QLatin1String(".mp4"), Qt::CaseInsensitive);
+}
+
+QString Gallery::sidecarOf(const QString& path)
+{
+    const QFileInfo f(path);
+    return f.path() + QLatin1Char('/') + f.completeBaseName() + QStringLiteral(".brokkr.json");
 }
 
 QVariantMap Gallery::readInfo(const QString& path)
 {
+    if (isVideo(path)) {       // a video's settings live in the file beside it
+        QFile side(sidecarOf(path));
+        if (!side.open(QIODevice::ReadOnly)) return {};
+        return QJsonDocument::fromJson(side.readAll()).object().toVariantMap();
+    }
     QImageReader reader(path);
     const QString meta = reader.text(QStringLiteral("brokkr"));
     QVariantMap out;
@@ -82,6 +102,8 @@ bool Gallery::remove(const QString& path)
 {
     if (!QFile::moveToTrash(path) && !QFile::remove(path))
         return false;
+    if (isVideo(path) && QFile::exists(sidecarOf(path)) && !QFile::moveToTrash(sidecarOf(path)))
+        QFile::remove(sidecarOf(path));
     rescan();
     return true;
 }
@@ -95,6 +117,11 @@ void Gallery::copyImage(const QString& path) const
 {
     const QImage img(path);
     if (!img.isNull()) QGuiApplication::clipboard()->setImage(img);
+}
+
+void Gallery::openExternally(const QString& path) const
+{
+    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 
 QString Gallery::urlToPath(const QUrl& url) const { return url.isLocalFile() ? url.toLocalFile() : url.toString(); }

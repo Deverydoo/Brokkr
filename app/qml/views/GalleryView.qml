@@ -10,6 +10,7 @@ Item {
     signal useAsReference(string path)
 
     property string selected: ""
+    readonly property bool selectedIsVideo: selected.toLowerCase().endsWith(".mp4")
     readonly property var info: selected !== "" ? gallery.info(selected) : ({})
 
     RowLayout {
@@ -33,6 +34,7 @@ Item {
                     id: cell
                     required property string path
                     required property url url
+                    required property bool isVideo
                     width: grid.cellWidth
                     height: grid.cellHeight
                     Rectangle {
@@ -46,10 +48,18 @@ Item {
                         Image {
                             anchors.fill: parent
                             anchors.margins: Theme.size.focusWidth
-                            source: cell.url
+                            source: cell.isVideo ? "image://videoposter/" + encodeURIComponent(cell.path) : cell.url
                             sourceSize.width: Theme.size.tileSize * 1.5
+                            sourceSize.height: Theme.size.tileSize * 1.5
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
+                        }
+                        Rectangle {     // marks a video
+                            visible: cell.isVideo
+                            anchors { left: parent.left; bottom: parent.bottom; margins: Theme.size.gap }
+                            width: Theme.size.iconLarge; height: width; radius: width / 2
+                            color: Theme.color.scrim
+                            Glyph { anchors.centerIn: parent; text: Icons.play; color: Theme.color.text }
                         }
                         HoverHandler { id: hover }
                         TapHandler {
@@ -98,13 +108,24 @@ Item {
                     width: details.availableWidth
                     spacing: Theme.size.gapLarge
 
+                    VideoView {
+                        visible: root.selectedIsVideo
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: width * 9 / 16
+                        Layout.topMargin: Theme.size.paddingLarge
+                        Layout.leftMargin: Theme.size.paddingLarge
+                        Layout.rightMargin: Theme.size.paddingLarge
+                        source: root.selectedIsVideo ? root.selected : ""
+                        playing: visible
+                    }
                     Image {
+                        visible: !root.selectedIsVideo
                         Layout.fillWidth: true
                         Layout.preferredHeight: width
                         Layout.topMargin: Theme.size.paddingLarge
                         Layout.leftMargin: Theme.size.paddingLarge
                         Layout.rightMargin: Theme.size.paddingLarge
-                        source: root.selected !== "" ? "file:///" + root.selected : ""
+                        source: root.selected !== "" && !root.selectedIsVideo ? "file:///" + root.selected : ""
                         sourceSize.width: Theme.size.detailsWidth * 2
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true
@@ -123,12 +144,20 @@ Item {
                             onClicked: root.reuse(root.info)
                         }
                         AppButton {
+                            visible: root.selectedIsVideo
+                            text: "Open"
+                            glyph: Icons.play
+                            tip: "Play it in your video player, with sound"
+                            onClicked: gallery.openExternally(root.selected)
+                        }
+                        AppButton {
+                            visible: !root.selectedIsVideo
                             text: "Work from it"
                             glyph: Icons.add
                             tip: "Use it as a reference picture on the Create page"
                             onClicked: root.useAsReference(root.selected)
                         }
-                        IconButton { glyph: Icons.copy; tip: "Copy the picture"; onClicked: gallery.copyImage(root.selected) }
+                        IconButton { visible: !root.selectedIsVideo; glyph: Icons.copy; tip: "Copy the picture"; onClicked: gallery.copyImage(root.selected) }
                         IconButton { glyph: Icons.folder; tip: "Show in its folder"; onClicked: gallery.reveal(root.selected) }
                         IconButton {
                             glyph: Icons.remove
@@ -174,6 +203,7 @@ Item {
                                 ["Size", root.info.width ? root.info.width + " × " + root.info.height : undefined],
                                 ["Steps", root.info.steps],
                                 ["Guidance", root.info.guidance > 1 ? root.info.guidance : undefined],
+                                ["Length", root.info.frames ? (root.info.frames / (root.info.fps || 24)).toFixed(1) + " s (" + root.info.frames + " frames at " + root.info.fps + " fps)" : undefined],
                                 ["Seed", root.info.seed],
                                 ["Changed by", root.info.strength]
                             ]
@@ -203,7 +233,7 @@ Item {
                     Text {
                         visible: root.info.prompt === undefined
                         Layout.leftMargin: Theme.size.paddingLarge
-                        text: "Brokkr didn't make this picture, so its settings aren't known."
+                        text: "Brokkr didn't make this, so its settings aren't known."
                         color: Theme.color.textFaint
                         font.family: Theme.font.family
                         font.pixelSize: Theme.font.body
