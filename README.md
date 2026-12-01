@@ -46,6 +46,12 @@ doesn't change it.
   8 GB of graphics memory runs the small models; the large ones want 16-24 GB.
 - Disk space for models: 10 to 25 GB each.
 
+## Download
+
+The [releases page](https://github.com/Deverydoo/Brokkr/releases) has a zip:
+unpack it anywhere and run `Brokkr.exe`. Nothing to install; models download
+from the Models page on first use.
+
 ## Building
 
 Visual Studio 2022, Qt 6.8 or newer (MSVC 2022 64-bit), CMake 3.24+, CUDA Toolkit 13.

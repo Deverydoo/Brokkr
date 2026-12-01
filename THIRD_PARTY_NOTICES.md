@@ -1,7 +1,8 @@
 # Third-party notices
 
-Brokkr includes or uses the following. Their licence texts are in each
-project's source (linked) and, in a release, in the `licenses` folder.
+Brokkr includes or uses the following. Their licence texts are in the
+`licenses` folder (in the repository and in each release); the NVIDIA CUDA
+EULA is added to a release's `licenses` folder from the CUDA Toolkit.
 
 ## Linked into BrokkrWorker.exe
 
@@ -26,6 +27,7 @@ project's source (linked) and, in a release, in the `licenses` folder.
 | --- | --- | --- | --- |
 | cuBLAS (`cublas64_13.dll`, `cublasLt64_13.dll`) | CUDA 13.2 | NVIDIA CUDA Toolkit EULA (redistributable) | https://developer.nvidia.com/cuda-toolkit |
 | Qt 6 (Core, Gui, Network, Qml, Quick, Quick Controls, Quick Dialogs) | 6.12 | LGPL 3.0, linked as DLLs you can replace | https://download.qt.io/official_releases/qt/ |
+| Microsoft Visual C++ runtime and OpenMP (`msvcp140*.dll`, `vcruntime140*.dll`, `vcomp140.dll`) | 14.44 | Microsoft Visual Studio redistributable files (app-local) | https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files |
 
 ## Models
 
