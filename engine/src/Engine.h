@@ -1,0 +1,41 @@
+#pragma once
+
+#include "stable-diffusion.h"
+
+#include <QJsonObject>
+#include <QString>
+
+#include <atomic>
+
+// One stable-diffusion.cpp context: load a model, generate, cancel.
+// load/generate/unload run on the main thread, one at a time; cancel() may be
+// called from any thread while a generation runs.
+class Engine
+{
+public:
+    Engine();
+    ~Engine();
+
+    /// Set up @p model ({key, options}). The same key as the loaded model is a
+    /// no-op. False with @p error when the options are refused or the model
+    /// can't make images.
+    bool load(const QJsonObject& model, QString* error);
+    void unload();
+    QString loadedKey() const { return key_; }
+
+    /// Run one `generate` command; emits progress, preview, image, done/error.
+    void generate(const QJsonObject& request);
+    void cancel();
+
+private:
+    sd_ctx_t* ctx_ = nullptr;
+    QString key_;
+    QString requestId_;                 // for callbacks
+    QString previewPath_;
+    qint64 lastPreviewMs_ = 0;
+    std::atomic<bool> busy_{false};
+    std::atomic<bool> cancelled_{false};
+
+    static void onProgress(const sd_generation_progress_t* p, void* self);
+    static void onPreview(int step, int frameCount, const sd_tensor_t* const* frames, bool noisy, void* self);
+};

@@ -1,0 +1,38 @@
+# BrokkrWorker protocol
+
+The app starts `BrokkrWorker.exe` and talks to it over stdin/stdout, one JSON
+object per line (UTF-8). The worker keeps its model loaded between requests.
+Nothing else is written to stdout; stderr carries only what libraries print
+themselves (the app reads both, so neither pipe can fill up and stall it).
+
+## Commands (app to worker)
+
+| `cmd` | Fields | What it does |
+| --- | --- | --- |
+| `load` | `model`: `{ "key", "options": {...} }` | Sets up the model. `options` are stable-diffusion.cpp context keys (`diffusion_model_path`, `vae_path`, `llm_path`, `flash_attn`, ...; see its `docs/guides/c_api.md`). A load with the same `key` as the loaded model does nothing. |
+| `generate` | `id`, `kind` (`image`), `params`: `{...}`, `inputs`: `{ "init_image": path, "mask_image": path, "ref_images": [paths] }`, `output_dir`, `meta`: `{...}` | Generates. `params` are stable-diffusion.cpp image keys (`prompt`, `width`, `sample.steps`, ...). `meta` is stored in each PNG as the `brokkr` text chunk, untouched. |
+| `cancel` | | Stops the current generation as soon as it can. Handled while a generation runs. |
+| `unload` | | Frees the model (and its VRAM). |
+| `quit` | | Ends the worker. |
+
+Numbers: a whole number is tried as an integer first, then as a float, so the
+app doesn't need to know each key's type.
+
+## Events (worker to app)
+
+| `type` | Fields |
+| --- | --- |
+| `ready` | `version`, `sd_version`, `sd_commit`, `system` |
+| `loaded` | `key` |
+| `progress` | `id`, `stage`, `step`, `steps` |
+| `preview` | `id`, `path` (a JPEG, overwritten each time), `step` |
+| `image` | `id`, `path` (the PNG written), `index`, `seed` |
+| `done` | `id`, `cancelled` |
+| `error` | `id` (may be empty), `message`. Ends that request (no `done` follows). A failed `load` reports its `id`; the `generate` queued behind it then reports its own error. |
+| `notice` | `id`, `message`: a problem that doesn't end the request (an image that couldn't be saved) |
+| `unloaded` | after `unload` |
+| `log` | `level` (`debug`, `info`, `warn`, `error`), `text` |
+
+Each PNG carries text chunks: `parameters` (the prompt and settings, in the
+common "infotext" form other tools read), `brokkr` (the request's `meta`) and
+`dgl` (the exact program stable-diffusion.cpp ran).

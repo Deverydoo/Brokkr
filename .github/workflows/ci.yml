@@ -1,0 +1,57 @@
+# Builds Brokkr's app and runs its tests on every push and pull request to main.
+#
+# GitHub's runners have no NVIDIA GPU or CUDA, so the engine (BrokkrWorker,
+# stable-diffusion.cpp on CUDA) is left out here (BROKKR_ENGINE=OFF); it is
+# built and tested on a machine with a GPU. Qt is cached between runs.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: "6.12.0"
+  # aqtinstall learned Qt 6.12's repository layout after its last release
+  # (3.3.0), so it comes from this commit until a release has it.
+  AQT_SOURCE: "git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4"
+
+jobs:
+  build:
+    name: Build and test the app (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v7
+        # The engine's submodule isn't needed without the engine.
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          aqtsource: ${{ env.AQT_SOURCE }}
+          cache: true
+
+      - name: Configure
+        run: cmake -B build -A x64 "-DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }}" -DBROKKR_ENGINE=OFF
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        working-directory: build
+        run: ctest -C Release --output-on-failure

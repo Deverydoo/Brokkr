@@ -1,0 +1,11 @@
+Brokkr
+Copyright 2026 Chaos Rift Entertainment, LLC
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software developed by others: stable-diffusion.cpp,
+ggml, Qt, NVIDIA CUDA, and the libraries stable-diffusion.cpp bundles. See
+THIRD_PARTY_NOTICES.md for their licenses and where to get their source code.
+
+The AI models Brokkr downloads are not part of Brokkr. Each has its own
+license, shown on the Models page.
