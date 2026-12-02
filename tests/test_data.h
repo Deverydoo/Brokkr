@@ -10,6 +10,13 @@ inline constexpr const char kSmallCatalog[] = R"({"files":{
             "models":[{"id":"m","name":"M","components":{"diffusion_model_path":"d","vae_path":"v"},
                        "options":{"diffusion_flash_attn":true},"defaults":{"sample.steps":4}}]})";
 
+// An image model and an upscaler, both small enough to "install" in a test.
+inline constexpr const char kCatalogWithUpscaler[] = R"({"files":{
+              "d":{"folder":"diffusion_models","name":"d.gguf","url":"https://e/d","size":3},
+              "u":{"folder":"upscale_models","name":"u.pth","url":"https://e/u","size":2}},
+            "models":[{"id":"m","name":"M","components":{"diffusion_model_path":"d"},"defaults":{"sample.steps":4}},
+                      {"id":"up","name":"Up","kind":"upscaler","abilities":["upscale"],"components":{"model_path":"u"}}]})";
+
 inline constexpr const char kEditModel[] = R"({"id":"m","name":"M","abilities":["text","edit"],
             "defaults":{"sample.steps":8,"sample.guidance.txt_cfg":1.0,"sample.method":"euler","width":1024,"height":1024},
             "ui":{"negativePrompt":false,"guidance":false,"maxRefs":2}})";

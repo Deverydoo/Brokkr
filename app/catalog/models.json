@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_about": "Brokkr's model catalog. 'files' are downloaded into <models folder>/<folder>/<name> (ComfyUI's layout, so a file shared by two models is fetched once and an existing ComfyUI folder can be used). A model's 'components' map stable-diffusion.cpp context keys to file ids; 'options' are further context keys; 'defaults' are image keys the Create page starts from. 'abilities': text (prompt only), edit (reference images), img2img (start from an image).",
+  "_about": "Brokkr's model catalog. 'files' are downloaded into <models folder>/<folder>/<name> (ComfyUI's layout, so a file shared by two models is fetched once and an existing ComfyUI folder can be used). A model's 'components' map stable-diffusion.cpp context keys to file ids; 'options' are further context keys; 'defaults' are image keys the Create page starts from. 'abilities': text (prompt only), edit (reference images), img2img (start from an image), video, video-start, upscale. 'kind' is image (the default), video or upscaler; an upscaler's one component is model_path.",
   "files": {
     "z-image-turbo-q8": {
       "folder": "diffusion_models",
@@ -134,6 +134,20 @@
       "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q8_0.gguf",
       "size": 6043068256,
       "sha256": "2521d4de0bf9e1cc6549866463ceae85e4ec3239bc6063f7488810be39033bbc"
+    },
+    "realesrgan-x4plus": {
+      "folder": "upscale_models",
+      "name": "RealESRGAN_x4plus.pth",
+      "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
+      "size": 67040989,
+      "sha256": "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1"
+    },
+    "realesrgan-x4plus-anime": {
+      "folder": "upscale_models",
+      "name": "RealESRGAN_x4plus_anime_6B.pth",
+      "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth",
+      "size": 17938799,
+      "sha256": "f872d837d3c90ed2e05227bed711af5671a6fd1c9f7d7e91c911a61f155e99da"
     }
   },
   "models": [
@@ -398,6 +412,44 @@
         "maxRefs": 0,
         "frameStep": 4,
         "maxSeconds": 5
+      }
+    },
+    {
+      "id": "realesrgan-x4plus",
+      "name": "Real-ESRGAN (photos)",
+      "family": "Real-ESRGAN x4plus (Tencent ARC)",
+      "kind": "upscaler",
+      "description": "Makes a picture two or four times bigger and sharper, adding fine detail instead of just stretching it. Good for photographs and most pictures. Takes a few seconds.",
+      "abilities": [
+        "upscale"
+      ],
+      "vramGb": 2,
+      "license": {
+        "name": "BSD 3-Clause",
+        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
+        "commercial": true
+      },
+      "components": {
+        "model_path": "realesrgan-x4plus"
+      }
+    },
+    {
+      "id": "realesrgan-x4plus-anime",
+      "name": "Real-ESRGAN (drawings)",
+      "family": "Real-ESRGAN x4plus anime 6B (Tencent ARC)",
+      "kind": "upscaler",
+      "description": "The same idea, tuned for drawings, anime and flat colour: clean lines, no painted-on texture. Small and quick.",
+      "abilities": [
+        "upscale"
+      ],
+      "vramGb": 2,
+      "license": {
+        "name": "BSD 3-Clause",
+        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
+        "commercial": true
+      },
+      "components": {
+        "model_path": "realesrgan-x4plus-anime"
       }
     }
   ]

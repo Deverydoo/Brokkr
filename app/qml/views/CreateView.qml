@@ -594,6 +594,11 @@ Item {
                         tip: "Use this picture as a reference for the next one"
                         onClicked: root.addReference(picture.current)
                     }
+                    UpscaleButton {
+                        visible: !picture.currentIsVideo
+                        path: picture.current
+                        onStarted: root.shownImage = ""      // the bigger one shows when it's done
+                    }
                     IconButton { visible: !picture.currentIsVideo; glyph: Icons.copy; tip: "Copy the picture"; onClicked: gallery.copyImage(picture.current) }
                     IconButton { glyph: Icons.folder; tip: "Show in its folder"; onClicked: gallery.reveal(picture.current) }
                 }

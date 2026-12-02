@@ -45,5 +45,6 @@ ThemeSpec {
         abilityText: "#7fb2ff"
         abilityEdit: "#c79bf2"
         abilityVideo: "#56c2e8"
+        abilityUpscale: "#e8a0b4"
     }
 }

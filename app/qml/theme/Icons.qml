@@ -28,4 +28,5 @@ QtObject {
     readonly property string image: ""
     readonly property string link: ""
     readonly property string reset: ""
+    readonly property string upscale: ""      // arrows outward: bigger
 }

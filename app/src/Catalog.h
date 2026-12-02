@@ -15,7 +15,8 @@ class Downloads;
 class Catalog : public QAbstractListModel
 {
     Q_OBJECT
-    Q_PROPERTY(QVariantList installed READ installed NOTIFY installedChanged)
+    Q_PROPERTY(QVariantList installed READ installed NOTIFY installedChanged)      // image and video models
+    Q_PROPERTY(QVariantList upscalers READ upscalers NOTIFY installedChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
 public:
@@ -35,6 +36,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     QVariantList installed() const;     // [{id, name, abilities, ui, defaults}] of models fully on disk
+    QVariantList upscalers() const;     // the same for upscalers
     bool busy() const;
 
     Q_INVOKABLE void download(const QString& id);

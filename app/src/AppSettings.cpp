@@ -96,6 +96,16 @@ void AppSettings::setHfToken(const QString& token)
     emit hfTokenChanged();
 }
 
+int AppSettings::upscaleBy() const { return s_.value("upscaleBy", 2).toInt() >= 4 ? 4 : 2; }
+
+void AppSettings::setUpscaleBy(int factor)
+{
+    factor = factor >= 4 ? 4 : 2;
+    if (factor == upscaleBy()) return;
+    s_.setValue("upscaleBy", factor);
+    emit upscaleByChanged();
+}
+
 int AppSettings::idleUnloadMinutes() const { return s_.value("idleUnloadMinutes", 10).toInt(); }
 void AppSettings::setIdleUnloadMinutes(int minutes)
 {

@@ -18,6 +18,9 @@ C/C++ engine for modern image and video models.
 - **Video:** describe a clip, or give it a starting picture (Wan 2.2). It
   plays on the Create page; "Open" plays it with sound in your video player.
   Videos are saved as MP4.
+- **Upscale:** make a picture 2 or 4 times bigger and sharper with Real-ESRGAN,
+  from the Create page or the Gallery. The bigger copy keeps the picture's
+  prompt and settings.
 - **Gallery:** everything you've made. Each PNG remembers its prompt, model and
   seed, so "Use these settings" brings any picture back to the Create page.
 - **Models:** a catalog with what each model is good at, its size, the graphics
@@ -39,6 +42,8 @@ C/C++ engine for modern image and video models.
 | Qwen-Image Edit 2509 | editing from a sentence | Apache 2.0 |
 | Qwen-Image 2.1 | top quality, text and edits | Qwen Research Licence (non-commercial) |
 | Wan 2.2 TI2V 5B | video from a prompt or a picture, 720p | Apache 2.0 |
+| Real-ESRGAN (photos) | upscaling photographs and most pictures | BSD 3-Clause |
+| Real-ESRGAN (drawings) | upscaling drawings, anime, flat colour | BSD 3-Clause |
 
 Each model's licence is its own: Brokkr shows it on the Models page and
 doesn't change it.

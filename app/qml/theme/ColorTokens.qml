@@ -46,4 +46,5 @@ QtObject {
     property color abilityText     // makes images from a prompt
     property color abilityEdit     // edits pictures
     property color abilityVideo
+    property color abilityUpscale  // makes pictures bigger
 }

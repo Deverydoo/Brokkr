@@ -11,8 +11,9 @@ themselves (the app reads both, so neither pipe can fill up and stall it).
 | --- | --- | --- |
 | `load` | `model`: `{ "key", "options": {...} }` | Sets up the model. `options` are stable-diffusion.cpp context keys (`diffusion_model_path`, `vae_path`, `llm_path`, `flash_attn`, ...; see its `docs/guides/c_api.md`). A load with the same `key` as the loaded model does nothing. |
 | `generate` | `id`, `kind` (`image` or `video`), `params`: `{...}`, `inputs`: `{ "init_image": path, "mask_image": path, "ref_images": [paths], "end_image": path }`, `output_dir`, `meta`: `{...}` | Generates. `params` are stable-diffusion.cpp image or video keys (`prompt`, `width`, `sample.steps`, `video_frames`, `fps`, ...). Pictures: `meta` goes into each PNG as the `brokkr` text chunk. Videos: an MP4 (H.264, AAC when the model makes sound, written with Windows' Media Foundation) and `<name>.brokkr.json` beside it with `meta`, the seed, frames, fps and the program run. Videos take `init_image` (start) and `end_image`. |
-| `cancel` | | Stops the current generation as soon as it can. Handled while a generation runs. |
-| `unload` | | Frees the model (and its VRAM). |
+| `upscale` | `id`, `model`: `{ "key", "options": { "model_path", ... } }`, `image`: path, `scale`, `name`, `output_dir` | Upscales one picture. The upscaler stays loaded beside the model; another `key` replaces it. `scale` below the model's own (Real-ESRGAN: 4) upscales fully, then shrinks. The PNG (`<name>-x<scale>.png`) keeps the source's text chunks; `brokkr` gains `upscaled`: `{by, scale, width, height}`. Progress counts tiles. |
+| `cancel` | | Stops the current generation as soon as it can. Handled while a generation runs. An upscale can't be interrupted: its result is thrown away. |
+| `unload` | | Frees the model and the upscaler (and their VRAM). |
 | `quit` | | Ends the worker. |
 
 Numbers: a whole number is tried as an integer first, then as a float, so the

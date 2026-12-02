@@ -22,6 +22,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <functional>
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -70,9 +72,15 @@ private slots:
             const QJsonObject m = v.toObject();
             QVERIFY2(!m.value("id").toString().isEmpty(), "a model without an id");
             QVERIFY(m.value("license").toObject().contains("commercial"));
-            QVERIFY(m.value("defaults").toObject().contains("sample.steps"));
             const QJsonObject comps = m.value("components").toObject();
-            QVERIFY(comps.contains("diffusion_model_path"));
+            if (m.value("kind").toString() == "upscaler") {
+                // An upscaler is one file, and says so.
+                QCOMPARE(comps.keys(), QStringList{"model_path"});
+                QVERIFY(m.value("abilities").toArray().contains("upscale"));
+            } else {
+                QVERIFY(m.value("defaults").toObject().contains("sample.steps"));
+                QVERIFY(comps.contains("diffusion_model_path"));
+            }
             for (const QJsonValue& fid : comps) {
                 QVERIFY2(files.contains(fid.toString()), qPrintable(fid.toString()));
                 used.insert(fid.toString());
@@ -133,6 +141,45 @@ private slots:
         QVERIFY(opts.value("vae_path").toString().endsWith("v.safetensors"));
         QCOMPARE(opts.value("diffusion_flash_attn").toBool(), true);
         QCOMPARE(catalog.installed().size(), 1);
+    }
+
+    // Upscalers are listed apart: the Create page's model list never offers one.
+    void upscalersAreKeptApart()
+    {
+        AppSettings settings;
+        settings.setModelsFolder(tmp_.filePath("models-up"));
+        Downloads downloads;
+        Catalog catalog(&settings, &downloads);
+        QVERIFY(catalog.load(QByteArray(kCatalogWithUpscaler)));
+        QCOMPARE(catalog.upscalers().size(), 0);
+        auto write = [](const QString& p, const QByteArray& b) { QFile f(p); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(b); };
+        QDir().mkpath(tmp_.filePath("models-up/diffusion_models"));
+        QDir().mkpath(tmp_.filePath("models-up/upscale_models"));
+        write(tmp_.filePath("models-up/diffusion_models/d.gguf"), "xyz");
+        write(tmp_.filePath("models-up/upscale_models/u.pth"), "xy");
+        catalog.refresh();
+        QCOMPARE(catalog.installed().size(), 1);
+        QCOMPARE(catalog.installed().first().toMap().value("id").toString(), QString("m"));
+        QCOMPARE(catalog.upscalers().size(), 1);
+        QCOMPARE(catalog.upscalers().first().toMap().value("id").toString(), QString("up"));
+        const QJsonObject spec = catalog.loadSpec("up");
+        QVERIFY(spec.value("options").toObject().value("model_path").toString().endsWith("u.pth"));
+
+        const QJsonObject req = Generator::buildUpscaleRequest("C:/pics/a.png", spec, catalog.model("up"), 2, "5", "C:/out");
+        QCOMPARE(req.value("cmd").toString(), QString("upscale"));
+        QCOMPARE(req.value("id").toString(), QString("5"));
+        QCOMPARE(req.value("image").toString(), QString("C:\\pics\\a.png"));
+        QCOMPARE(req.value("scale").toInt(), 2);
+        QCOMPARE(req.value("name").toString(), QString("Up"));
+        QCOMPARE(req.value("model").toObject(), spec);
+
+        // Upscaling with an image model (or nothing) is refused before the worker starts.
+        Generator gen(&settings, &catalog);
+        QSignalSpy messages(&gen, &Generator::message);
+        QVERIFY(!gen.upscale(tmp_.filePath("models-up/diffusion_models/d.gguf"), "m"));
+        QVERIFY(!gen.upscale("C:/pics/a.png", ""));
+        QCOMPARE(messages.size(), 2);
+        QCOMPARE(gen.state(), QString("stopped"));
     }
 
     // The form becomes engine keys: the model's defaults, then what the user
@@ -389,12 +436,12 @@ private slots:
         QStringList failures, done;
         QString reference;      // a picture made earlier, for the edit and start-from tests
 
-        auto run = [&](const QString& what, const QVariantMap& form, int expectFiles) -> QString {
+        auto start = [&](const QString& what, const std::function<bool()>& begin, int expectFiles) -> QString {
             QSignalSpy saved(&gen, &Generator::imageSaved);
             QSignalSpy messages(&gen, &Generator::message);
             QElapsedTimer t;
             t.start();
-            if (!gen.generate(form)) {
+            if (!begin()) {
                 failures << what + ": didn't start (" + (messages.isEmpty() ? QString() : messages.first().first().toString()) + ")";
                 return {};
             }
@@ -416,6 +463,9 @@ private slots:
             qInfo().noquote() << QStringLiteral("OK %1 in %2 s: %3").arg(what).arg(t.elapsed() / 1000.0, 0, 'f', 1).arg(path);
             done << QStringLiteral("%1 (%2 s)").arg(what).arg(t.elapsed() / 1000.0, 0, 'f', 1);
             return path;
+        };
+        auto run = [&](const QString& what, const QVariantMap& form, int expectFiles) {
+            return start(what, [&] { return gen.generate(form); }, expectFiles);
         };
 
         // BROKKR_GPU_ONLY=<id,id>: just those (a reference picture still comes from the first image model run).
@@ -458,6 +508,26 @@ private slots:
             if (ui.value("maxRefs").toInt() > 0 && !reference.isEmpty())
                 run(id + " edit", {{"model", id}, {"seed", 9}, {"refs", QStringList{reference}},
                     {"prompt", "make the knife handle bright red and add a lemon next to it"}}, 1);
+        }
+        // Each installed upscaler, on the first picture: twice the size, and it
+        // keeps the picture's prompt and seed.
+        settings.setUpscaleBy(2);
+        for (const QVariant& v : catalog.upscalers()) {
+            const QString id = v.toMap().value("id").toString();
+            if (reference.isEmpty() || (!only.isEmpty() && !only.contains(id))) continue;
+            const QString big = start(id + " upscale", [&] { return gen.upscale(reference, id); }, 1);
+            if (big.isEmpty()) continue;
+            const QImage before(reference), after(big);
+            if (after.size() != before.size() * 2)
+                failures << QStringLiteral("%1 upscale: %2x%3, expected twice %4x%5").arg(id).arg(after.width())
+                                .arg(after.height()).arg(before.width()).arg(before.height());
+            const QJsonObject was = QJsonDocument::fromJson(before.text("brokkr").toUtf8()).object();
+            const QJsonObject now = QJsonDocument::fromJson(after.text("brokkr").toUtf8()).object();
+            if (now.value("prompt") != was.value("prompt") || now.value("seed") != was.value("seed")
+                || now.value("upscaled").toObject().value("scale").toInt() != 2)
+                failures << id + " upscale: the picture's settings didn't carry over";
+            if (!after.text("parameters").contains('\n'))
+                failures << id + " upscale: the parameters text lost its line break";
         }
         gen.freeGpu();
         qInfo().noquote() << "Passed:" << done.join(", ");

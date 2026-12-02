@@ -205,6 +205,42 @@ bool Generator::generate(const QVariantMap& form)
     return true;
 }
 
+QJsonObject Generator::buildUpscaleRequest(const QString& path, const QJsonObject& spec, const QVariantMap& upscaler,
+                                           int scale, const QString& id, const QString& outputDir)
+{
+    return {{"cmd", "upscale"}, {"id", id}, {"model", spec}, {"image", QDir::toNativeSeparators(path)},
+            {"scale", scale}, {"name", upscaler.value("name").toString()},
+            {"output_dir", QDir::toNativeSeparators(outputDir)}};
+}
+
+bool Generator::upscale(const QString& path, const QString& upscalerId)
+{
+    if (busy()) {
+        emit message(QStringLiteral("Still working on the last one."));
+        return false;
+    }
+    const QJsonObject spec = catalog_->loadSpec(upscalerId);
+    const QVariantMap upscaler = catalog_->model(upscalerId);
+    if (spec.isEmpty() || upscaler.value("kind").toString() != QLatin1String("upscaler")) {
+        emit message(QStringLiteral("Download an upscaler first (Models page)."));
+        return false;
+    }
+    if (!QFileInfo::exists(path)) {
+        emit message(QStringLiteral("That picture isn't there any more."));
+        return false;
+    }
+    if (!ensureWorker()) return false;
+
+    idle_.stop();
+    requestId_ = QString::number(++requestCounter_);
+    requestFailed_ = false;
+    setProgress(-1);
+    setState(QStringLiteral("generating"));
+    setStatus(QStringLiteral("Upscaling"));
+    send(buildUpscaleRequest(path, spec, upscaler, settings_->upscaleBy(), requestId_, settings_->outputFolder()));
+    return true;
+}
+
 void Generator::cancel()
 {
     if (!busy()) return;

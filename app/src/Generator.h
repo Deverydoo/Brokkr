@@ -42,12 +42,18 @@ public:
     /// {model, prompt, negative, width, height, steps, guidance, seed, count, refs:[paths], initImage, strength}.
     /// False with a message (signal) when it can't start.
     Q_INVOKABLE bool generate(const QVariantMap& form);
+    /// Upscale the picture at @p path with the installed upscaler @p upscalerId,
+    /// by the factor in Settings. The new PNG lands in the output folder.
+    Q_INVOKABLE bool upscale(const QString& path, const QString& upscalerId);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void freeGpu();          // end the worker now
 
     /// The worker's generate command for @p form (public for the tests).
     static QJsonObject buildRequest(const QVariantMap& form, const QVariantMap& model, const QString& id,
                                     const QString& outputDir);
+    /// The worker's upscale command (public for the tests).
+    static QJsonObject buildUpscaleRequest(const QString& path, const QJsonObject& spec, const QVariantMap& upscaler,
+                                           int scale, const QString& id, const QString& outputDir);
 
 signals:
     void stateChanged();

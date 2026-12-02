@@ -65,13 +65,8 @@ bool setAll(sd_opt_t* opt, const QJsonObject& values, const QStringList& skip, Q
 }
 
 // U8 [C,W,H], channels interleaved, rows packed.
-sd_tensor_t* imageTensor(const QString& path, QString* error)
+sd_tensor_t* imageTensor(QImage img, QString* error)
 {
-    QImage img(path);
-    if (img.isNull()) {
-        *error = QStringLiteral("Could not read the image %1").arg(QDir::toNativeSeparators(path));
-        return nullptr;
-    }
     img = img.convertToFormat(QImage::Format_RGB888);
     const int w = img.width(), h = img.height();
     QByteArray pixels(qsizetype(w) * h * 3, Qt::Uninitialized);
@@ -82,6 +77,16 @@ sd_tensor_t* imageTensor(const QString& path, QString* error)
     if (!t)
         *error = lastError();
     return t;
+}
+
+sd_tensor_t* imageTensor(const QString& path, QString* error)
+{
+    const QImage img(path);
+    if (img.isNull()) {
+        *error = QStringLiteral("Could not read the image %1").arg(QDir::toNativeSeparators(path));
+        return nullptr;
+    }
+    return imageTensor(img, error);
 }
 
 QImage tensorImage(const sd_tensor_t* t)
@@ -185,6 +190,11 @@ bool Engine::load(const QJsonObject& model, QString* error)
 
 void Engine::unload()
 {
+    if (upscaler_) {
+        sd_upscaler_free(upscaler_);
+        upscaler_ = nullptr;
+        upscalerKey_.clear();
+    }
     if (!ctx_)
         return;
     sd_set_generation_progress_callback(ctx_, nullptr, nullptr);
@@ -326,6 +336,123 @@ void Engine::generate(const QJsonObject& request)
     protocol::send({{"type", "done"}, {"id", id}, {"cancelled", cancelled}});
 }
 
+void Engine::upscale(const QJsonObject& request)
+{
+    const QString id = request.value("id").toString();
+    const QJsonObject model = request.value("model").toObject();
+    const QString key = model.value("key").toString();
+    const QString source = request.value("image").toString();
+    const QString outDir = request.value("output_dir").toString();
+    if (outDir.isEmpty() || !QDir().mkpath(outDir)) {
+        protocol::error(id, QStringLiteral("Can't write to the output folder %1").arg(QDir::toNativeSeparators(outDir)));
+        return;
+    }
+
+    // The upscaler stays loaded for the next picture; another one replaces it.
+    if (!upscaler_ || key != upscalerKey_) {
+        if (upscaler_) {
+            sd_upscaler_free(upscaler_);
+            upscaler_ = nullptr;
+            upscalerKey_.clear();
+        }
+        protocol::send({{"type", "progress"}, {"id", id}, {"stage", "Loading the upscaler"}, {"step", 0}, {"steps", 0}});
+        sd_upscaler_opt_t* opt = sd_upscaler_opt_create();
+        QString err;
+        const QJsonObject options = model.value("options").toObject();
+        bool ok = opt && setAll(opt, options, {}, &err);
+        if (ok && !options.contains("n_threads"))
+            sd_opt_set_int(opt, "n_threads", sd_get_num_physical_cores());
+        if (ok && sd_upscaler_create(opt, &upscaler_) != SD_STATUS_OK) {
+            err = lastError();
+            ok = false;
+        }
+        sd_opt_free(opt);
+        if (ok && sd_upscaler_get_scale(upscaler_) < 2) {
+            err = QStringLiteral("stable-diffusion.cpp doesn't recognise this upscaler: %1").arg(lastError());
+            ok = false;
+        }
+        if (!ok) {
+            if (upscaler_) sd_upscaler_free(upscaler_);
+            upscaler_ = nullptr;
+            protocol::error(id, err.isEmpty() ? QStringLiteral("out of memory") : err);
+            return;
+        }
+        upscalerKey_ = key;
+    }
+    const int modelScale = sd_upscaler_get_scale(upscaler_);
+    // A smaller scale than the model's: upscale fully, then shrink (sharper than upscaling less).
+    const int scale = qBound(1, request.value("scale").toInt(modelScale), modelScale);
+
+    // QImage, not QImageReader: the reader's text() collapses whitespace (the
+    // newline between the prompt and the settings).
+    const QImage sourceImage(source);
+    if (sourceImage.isNull()) {
+        protocol::error(id, QStringLiteral("Could not read the image %1").arg(QDir::toNativeSeparators(source)));
+        return;
+    }
+    QString err;
+    sd_tensor_t* image = imageTensor(sourceImage, &err);
+    if (!image) {
+        protocol::error(id, err);
+        return;
+    }
+    protocol::send({{"type", "progress"}, {"id", id}, {"stage", "Upscaling"}, {"step", 0}, {"steps", 0}});
+    sd_upscale_opt_t* opt = sd_upscale_opt_create();
+    sd_result_t* result = nullptr;
+    sd_status_t status = opt ? sd_opt_set_tensor(opt, "image", image) : SD_STATUS_OUT_OF_MEMORY;
+    requestId_ = id;
+    lastPreviewMs_ = 0;
+    cancelled_ = false;     // the upscaler can't be interrupted: a cancel throws its result away
+    sd_set_progress_callback(&Engine::onTileProgress, this);     // the upscaler counts its tiles here
+    if (status == SD_STATUS_OK)
+        status = sd_upscale(upscaler_, opt, &result);
+    sd_set_progress_callback(nullptr, nullptr);
+    const QString upError = status == SD_STATUS_OK ? QString() : lastError();
+    sd_opt_free(opt);
+    sd_tensor_free(image);
+    QImage img = status == SD_STATUS_OK && result && sd_result_get_image_count(result) > 0
+                     ? tensorImage(sd_result_get_image(result, 0)) : QImage();
+    sd_result_free(result);
+    if (cancelled_) {
+        protocol::send({{"type", "done"}, {"id", id}, {"cancelled", true}});
+        return;
+    }
+    if (img.isNull()) {
+        protocol::error(id, upError.isEmpty() ? QStringLiteral("The upscaler returned nothing.") : upError);
+        return;
+    }
+
+    if (scale < modelScale)
+        img = img.scaled(sourceImage.size() * scale, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+
+    // What made the source goes along, plus what was done to it.
+    const QString name = request.value("name").toString();
+    QJsonObject meta = QJsonDocument::fromJson(sourceImage.text(QStringLiteral("brokkr")).toUtf8()).object();
+    const int before = meta.value("upscaled").toObject().value("scale").toInt(1);
+    meta.insert("upscaled", QJsonObject{{"by", name}, {"scale", before * scale},
+                                        {"width", img.width()}, {"height", img.height()}});
+    img.setText(QStringLiteral("brokkr"), QString::fromUtf8(QJsonDocument(meta).toJson(QJsonDocument::Compact)));
+    QString parameters = sourceImage.text(QStringLiteral("parameters"));
+    if (!parameters.isEmpty()) {
+        parameters += QStringLiteral(", Postprocess upscale by: %1, Postprocess upscaler: %2").arg(scale).arg(name);
+        img.setText(QStringLiteral("parameters"), parameters);
+    }
+    const QString dgl = sourceImage.text(QStringLiteral("dgl"));
+    if (!dgl.isEmpty())
+        img.setText(QStringLiteral("dgl"), dgl);
+
+    const QString path = uniquePath(outDir, QStringLiteral("%1-x%2").arg(QFileInfo(source).completeBaseName()).arg(scale));
+    protocol::send({{"type", "progress"}, {"id", id}, {"stage", "Saving"}, {"step", 0}, {"steps", 0}});
+    // Lighter compression than Qt's default: a 16-megapixel PNG then saves in
+    // about a second instead of five, for a slightly bigger file.
+    if (!img.save(path, "PNG", 70)) {
+        protocol::error(id, QStringLiteral("Could not save %1").arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    protocol::send({{"type", "image"}, {"id", id}, {"path", path}, {"index", 0}, {"seed", meta.value("seed").toInteger()}});
+    protocol::send({{"type", "done"}, {"id", id}, {"cancelled", false}});
+}
+
 void Engine::saveVideo(sd_result_t* result, const QString& id, const QJsonObject& params, const QJsonObject& meta,
                        const QString& outDir, qint64 seed)
 {
@@ -419,6 +546,16 @@ void Engine::onProgress(const sd_generation_progress_t* p, void* self)
                     {"stage", QString::fromUtf8(p->stage ? p->stage : "")},
                     {"step", qint64(p->completed)},
                     {"steps", qint64(p->total)}});
+}
+
+void Engine::onTileProgress(int step, int steps, float, void* self)
+{
+    auto* e = static_cast<Engine*>(self);
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (step < steps && now - e->lastPreviewMs_ < 100)     // at most ten a second
+        return;
+    e->lastPreviewMs_ = now;
+    protocol::send({{"type", "progress"}, {"id", e->requestId_}, {"stage", "Upscaling"}, {"step", step}, {"steps", steps}});
 }
 
 void Engine::onPreview(int step, int frameCount, const sd_tensor_t* const* frames, bool, void* self)

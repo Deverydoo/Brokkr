@@ -63,6 +63,7 @@ qt_add_qml_module(brokkr_ui
         qml/components/ProgressLine.qml
         qml/components/SectionHeading.qml
         qml/components/Toast.qml
+        qml/components/UpscaleButton.qml
         qml/views/TopBar.qml
         qml/views/CreateView.qml
         qml/views/GalleryView.qml

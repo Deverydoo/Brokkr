@@ -149,6 +149,22 @@ Item {
                 }
             }
 
+            // Upscaling
+            Heading { text: "Upscaling" }
+            Note { text: "How much bigger Upscale makes a picture. 4× turns a 1024 × 1024 picture into 4096 × 4096, a 20-40 MB file." }
+            Row {
+                spacing: Theme.size.gapSmall
+                Repeater {
+                    model: [2, 4]
+                    delegate: AppButton {
+                        required property int modelData
+                        text: modelData + "×"
+                        variant: settings.upscaleBy === modelData ? "primary" : "normal"
+                        onClicked: settings.upscaleBy = modelData
+                    }
+                }
+            }
+
             // GPU
             Heading { text: "Graphics card" }
             Note {

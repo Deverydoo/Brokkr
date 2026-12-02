@@ -10,8 +10,15 @@ Item {
     signal useAsReference(string path)
 
     property string selected: ""
+    property bool selectNext: false     // an upscale started here: select its result
     readonly property bool selectedIsVideo: selected.toLowerCase().endsWith(".mp4")
     readonly property var info: selected !== "" ? gallery.info(selected) : ({})
+
+    Connections {
+        target: generator
+        function onImageSaved(path) { if (root.selectNext) { root.selectNext = false; root.selected = path } }
+        function onStateChanged() { if (!generator.busy) root.selectNext = false }
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -150,6 +157,11 @@ Item {
                             tip: "Play it in your video player, with sound"
                             onClicked: gallery.openExternally(root.selected)
                         }
+                        UpscaleButton {
+                            visible: !root.selectedIsVideo
+                            path: root.selected
+                            onStarted: root.selectNext = true
+                        }
                         AppButton {
                             visible: !root.selectedIsVideo
                             text: "Work from it"
@@ -163,6 +175,21 @@ Item {
                             glyph: Icons.remove
                             tip: "Move to the Recycle Bin"
                             onClicked: { if (gallery.remove(root.selected)) root.selected = "" }
+                        }
+                    }
+
+                    ColumnLayout {      // an upscale running from here
+                        visible: root.selectNext && generator.busy
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Theme.size.paddingLarge
+                        Layout.rightMargin: Theme.size.paddingLarge
+                        spacing: Theme.size.gapSmall
+                        ProgressLine { Layout.fillWidth: true; value: generator.progress }
+                        Text {
+                            text: generator.status
+                            color: Theme.color.textMuted
+                            font.family: Theme.font.family
+                            font.pixelSize: Theme.font.small
                         }
                     }
 
@@ -205,7 +232,9 @@ Item {
                                 ["Guidance", root.info.guidance > 1 ? root.info.guidance : undefined],
                                 ["Length", root.info.frames ? (root.info.frames / (root.info.fps || 24)).toFixed(1) + " s (" + root.info.frames + " frames at " + root.info.fps + " fps)" : undefined],
                                 ["Seed", root.info.seed],
-                                ["Changed by", root.info.strength]
+                                ["Changed by", root.info.strength],
+                                ["Upscaled", root.info.upscaled ? root.info.upscaled.scale + "× with " + root.info.upscaled.by
+                                             + " (" + root.info.upscaled.width + " × " + root.info.upscaled.height + ")" : undefined]
                             ]
                             delegate: RowLayout {
                                 required property var modelData

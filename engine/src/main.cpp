@@ -132,6 +132,8 @@ int main(int argc, char* argv[])
                 protocol::error(cmd.value("id").toString(), error);
         } else if (name == QLatin1String("generate")) {
             engine.generate(cmd);
+        } else if (name == QLatin1String("upscale")) {
+            engine.upscale(cmd);
         } else if (name == QLatin1String("unload")) {
             engine.unload();
             protocol::send({{"type", "unloaded"}});

@@ -153,6 +153,7 @@ Item {
                     Badge { visible: card.abilities.indexOf("edit") >= 0; text: "Edits pictures"; tint: Theme.color.abilityEdit }
                     Badge { visible: (card.abilities.indexOf("img2img") >= 0 || card.abilities.indexOf("video-start") >= 0); text: "Starts from a picture"; tint: Theme.color.abilityText }
                     Badge { visible: card.abilities.indexOf("video") >= 0; text: "Video"; tint: Theme.color.abilityVideo }
+                    Badge { visible: card.abilities.indexOf("upscale") >= 0; text: "Makes pictures bigger"; tint: Theme.color.abilityUpscale }
                     Badge {
                         text: card.commercial ? "Commercial use OK" : "Personal use"
                         tint: card.commercial ? Theme.color.success : Theme.color.warning

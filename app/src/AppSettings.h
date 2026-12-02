@@ -16,6 +16,7 @@ class AppSettings : public QObject
     Q_PROPERTY(QString outputFolder READ outputFolder WRITE setOutputFolder NOTIFY outputFolderChanged)
     Q_PROPERTY(bool hasHfToken READ hasHfToken NOTIFY hfTokenChanged)
     Q_PROPERTY(int idleUnloadMinutes READ idleUnloadMinutes WRITE setIdleUnloadMinutes NOTIFY idleUnloadMinutesChanged)
+    Q_PROPERTY(int upscaleBy READ upscaleBy WRITE setUpscaleBy NOTIFY upscaleByChanged)
     Q_PROPERTY(QString lastModel READ lastModel WRITE setLastModel NOTIFY lastModelChanged)
     Q_PROPERTY(QVariantMap lastForm READ lastForm WRITE setLastForm NOTIFY lastFormChanged)
 
@@ -40,6 +41,9 @@ public:
     int idleUnloadMinutes() const;     // 0: keep the model loaded until Brokkr closes
     void setIdleUnloadMinutes(int minutes);
 
+    int upscaleBy() const;             // 2 or 4
+    void setUpscaleBy(int factor);
+
     QString lastModel() const;
     void setLastModel(const QString& id);
 
@@ -55,6 +59,7 @@ signals:
     void outputFolderChanged();
     void hfTokenChanged();
     void idleUnloadMinutesChanged();
+    void upscaleByChanged();
     void lastModelChanged();
     void lastFormChanged();
 

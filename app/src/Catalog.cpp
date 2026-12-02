@@ -150,7 +150,16 @@ QVariantList Catalog::installed() const
 {
     QVariantList out;
     for (const Model& m : models_)
-        if (m.state == QLatin1String("installed"))
+        if (m.state == QLatin1String("installed") && m.json.value("kind").toString() != QLatin1String("upscaler"))
+            out << model(m.id);
+    return out;
+}
+
+QVariantList Catalog::upscalers() const
+{
+    QVariantList out;
+    for (const Model& m : models_)
+        if (m.state == QLatin1String("installed") && m.json.value("kind").toString() == QLatin1String("upscaler"))
             out << model(m.id);
     return out;
 }
