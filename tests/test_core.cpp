@@ -547,15 +547,29 @@ private slots:
             const QVariantMap ui = m.value("ui").toMap();
             const bool video = m.value("kind").toString() == QLatin1String("video");
             if (video) {
-                const QString clip = run(id + " video", {{"model", id}, {"seed", 21}, {"seconds", 2.0},
-                    {"prompt", "a blacksmith hammers a glowing blade on an anvil, sparks flying, slow push in"}}, 1);
-                if (!clip.isEmpty()) {
+                // A clip plays back, and a model that makes sound gave it a soundtrack.
+                auto check = [&](const QString& what, const QString& clip) {
+                    if (clip.isEmpty()) return;
                     VideoReader r;
-                    if (!r.open(clip) || r.next().isNull()) failures << id + " video: the MP4 doesn't play back";
-                }
+                    if (!r.open(clip) || r.next().isNull()) failures << what + ": the MP4 doesn't play back";
+                    QFile side(QFileInfo(clip).path() + "/" + QFileInfo(clip).completeBaseName() + ".brokkr.json");
+                    const bool sound = side.open(QIODevice::ReadOnly)
+                                       && QJsonDocument::fromJson(side.readAll()).object().value("sound").toBool();
+                    if (abilities.contains("sound") && !sound) failures << what + ": no soundtrack";
+                };
+                if (abilities.contains("video"))
+                    check(id + " video", run(id + " video", {{"model", id}, {"seed", 21}, {"seconds", 2.0},
+                        {"prompt", "a blacksmith hammers a glowing blade on an anvil, sparks flying, the ring of the hammer, slow push in"}}, 1));
                 if (abilities.contains("video-start") && !reference.isEmpty())
-                    run(id + " video from a picture", {{"model", id}, {"seed", 22}, {"seconds", 1.0}, {"initImage", reference},
-                        {"prompt", "the camera slowly circles the knife, dust drifting in the window light"}}, 1);
+                    check(id + " video from a picture", run(id + " video from a picture", {{"model", id}, {"seed", 22},
+                        {"seconds", 1.0}, {"initImage", reference},
+                        {"prompt", "the camera slowly circles the knife, dust drifting in the window light"}}, 1));
+                if (ui.value("startRequired").toBool()) {
+                    // Without its picture it says so, and nothing starts.
+                    QSignalSpy said(&gen, &Generator::message);
+                    if (gen.generate({{"model", id}, {"prompt", "x"}}) || said.isEmpty())
+                        failures << id + ": started without the picture it needs";
+                }
                 continue;
             }
             QString picture;

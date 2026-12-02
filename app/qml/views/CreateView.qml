@@ -77,9 +77,20 @@ Item {
         return a.h >= a.w ? snap(longSide) : snap(longSide * a.h / a.w)
     }
 
+    function nearestAspect(w, h) {
+        let best = 0, bestDiff = 99
+        for (let i = 0; i < aspects.length; ++i) {
+            const d = Math.abs(aspects[i].w / aspects[i].h - w / h)
+            if (d < bestDiff) { bestDiff = d; best = i }
+        }
+        return best
+    }
+
     function useModelDefaults() {
         steps = defaults["sample.steps"] || 20
         guidance = defaults["sample.guidance.txt_cfg"] || 1.0
+        // The shape too: a video model made for 16:9 shouldn't start square.
+        aspect = nearestAspect(defaults.width || 1024, defaults.height || 1024)
         longSide = Math.max(defaults.width || 1024, defaults.height || 1024)
         if (isVideo) seconds = Math.round((defaults.video_frames || 49) / fps * 2) / 2
     }
@@ -102,12 +113,7 @@ Item {
         prompt.text = info.prompt || ""
         negative.text = info.negative || ""
         if (info.width && info.height) {
-            let best = 0, bestDiff = 99
-            for (let i = 0; i < aspects.length; ++i) {
-                const d = Math.abs(aspects[i].w / aspects[i].h - info.width / info.height)
-                if (d < bestDiff) { bestDiff = d; best = i }
-            }
-            aspect = best
+            aspect = nearestAspect(info.width, info.height)
             longSide = Math.max(info.width, info.height)
         }
         if (info.steps) steps = info.steps
@@ -243,6 +249,10 @@ Item {
                                     text: "Video"; tint: Theme.color.abilityVideo
                                 }
                                 Badge {
+                                    visible: root.model && root.model.abilities.indexOf("sound") >= 0
+                                    text: "With sound"; tint: Theme.color.abilityVideo
+                                }
+                                Badge {
                                     visible: root.model && !root.model.license.commercial
                                     text: "Personal use"; tint: Theme.color.warning
                                 }
@@ -307,6 +317,7 @@ Item {
                                 text: root.canEdit
                                       ? "Up to " + root.ui.maxRefs + ". Drop pictures here, or use one from the Gallery."
                                         + (root.ui.refsRequired ? " This model needs at least one." : "")
+                                      : root.ui.startRequired ? "This model needs one: the video starts from this picture and moves the way you describe."
                                       : root.isVideo ? "Optional. The video starts from this picture and moves the way you describe."
                                       : "Optional. Brokkr keeps its layout and colours and redraws it from your description."
                             }

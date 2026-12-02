@@ -195,6 +195,10 @@ bool Generator::generate(const QVariantMap& form)
         emit message(QStringLiteral("%1 edits pictures: add a reference image first.").arg(model.value("name").toString()));
         return false;
     }
+    if (ui.value("startRequired").toBool() && form.value("initImage").toString().isEmpty()) {
+        emit message(QStringLiteral("%1 starts from a picture: add one first.").arg(model.value("name").toString()));
+        return false;
+    }
     if (form.value("prompt").toString().trimmed().isEmpty()) {
         emit message(QStringLiteral("Describe what you want first."));
         return false;

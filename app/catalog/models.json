@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_about": "Brokkr's model catalog. 'files' are downloaded into <models folder>/<folder>/<name> (ComfyUI's layout, so a file shared by two models is fetched once and an existing ComfyUI folder can be used). A model's 'components' map stable-diffusion.cpp context keys to file ids; 'options' are further context keys; 'defaults' are image keys the Create page starts from. 'abilities': text (prompt only), edit (reference images), img2img (start from an image), video, video-start, upscale. 'kind' is image (the default), video or upscaler; an upscaler's one component is model_path. 'loraTags': lowercase letters and digits a LoRA's own label (its base model) contains when it was made for this model; only used to warn.",
+  "_about": "Brokkr's model catalog. 'files' are downloaded into <models folder>/<folder>/<name> (ComfyUI's layout, so a file shared by two models is fetched once and an existing ComfyUI folder can be used). A model's 'components' map stable-diffusion.cpp context keys to file ids; 'options' are further context keys; 'defaults' are image keys the Create page starts from. 'abilities': text (prompt only), edit (reference images), img2img (start from an image), video, video-start (a video from a picture), sound (a soundtrack too), upscale. 'kind' is image (the default), video or upscaler; an upscaler's one component is model_path. 'loraTags': lowercase letters and digits a LoRA's own label (its base model) contains when it was made for this model; only used to warn. 'ui.startRequired': the model needs a starting picture.",
   "files": {
     "z-image-turbo-q8": {
       "folder": "diffusion_models",
@@ -148,6 +148,76 @@
       "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth",
       "size": 17938799,
       "sha256": "f872d837d3c90ed2e05227bed711af5671a6fd1c9f7d7e91c911a61f155e99da"
+    },
+    "wan22-t2v-a14b-high-q4": {
+      "folder": "diffusion_models",
+      "name": "Wan2.2-T2V-A14B-HighNoise-Q4_K_M.gguf",
+      "url": "https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/main/HighNoise/Wan2.2-T2V-A14B-HighNoise-Q4_K_M.gguf",
+      "size": 9650090496,
+      "sha256": "e0c490c6e316fd91ff52034e4ca66b825717e33ff11624585c0ccfcb5d410c59"
+    },
+    "wan22-t2v-a14b-low-q4": {
+      "folder": "diffusion_models",
+      "name": "Wan2.2-T2V-A14B-LowNoise-Q4_K_M.gguf",
+      "url": "https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/main/LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_K_M.gguf",
+      "size": 9650090496,
+      "sha256": "091a5bae02e14aa016bc9b10a7892efda4c629346b81c5dcebbe30ea2ac8923a"
+    },
+    "wan22-i2v-a14b-high-q4": {
+      "folder": "diffusion_models",
+      "name": "Wan2.2-I2V-A14B-HighNoise-Q4_K_M.gguf",
+      "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/main/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q4_K_M.gguf",
+      "size": 9651728896,
+      "sha256": "836250abfaa3411694e2c9cf3a0cc18265329d5156d81aa116d5366b0f8f02e7"
+    },
+    "wan22-i2v-a14b-low-q4": {
+      "folder": "diffusion_models",
+      "name": "Wan2.2-I2V-A14B-LowNoise-Q4_K_M.gguf",
+      "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/main/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q4_K_M.gguf",
+      "size": 9651728896,
+      "sha256": "e2f98d834af009d035c6b0918268f2eba0aa8a63025ce942277e2384d40b0866"
+    },
+    "wan21-vae": {
+      "folder": "vae",
+      "name": "wan_2.1_vae.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/main/split_files/vae/wan_2.1_vae.safetensors",
+      "size": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+    },
+    "ltx23-distilled-q4": {
+      "folder": "diffusion_models",
+      "name": "ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf",
+      "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/main/distilled-1.1/ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf",
+      "size": 14194441248,
+      "sha256": "5d09efdc0b8ec2054c44a05366cd7c6634ffa333b379b1f8baf018a78974b73d"
+    },
+    "ltx23-distilled-connectors": {
+      "folder": "text_encoders",
+      "name": "ltx-2.3-22b-distilled_embeddings_connectors.safetensors",
+      "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/main/text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors",
+      "size": 2312144712,
+      "sha256": "c61cbb396e2a8175d8b2da51f0fdac885a4ccd22c9f64dafa5aa2c455dc8a507"
+    },
+    "ltx23-distilled-video-vae": {
+      "folder": "vae",
+      "name": "ltx-2.3-22b-distilled_video_vae.safetensors",
+      "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/main/vae/ltx-2.3-22b-distilled_video_vae.safetensors",
+      "size": 1452256522,
+      "sha256": "e68d6d8f8a42942ac9b862cc315beb3bc30805a8876c7ad63ba5bf7a2b8e168a"
+    },
+    "ltx23-distilled-audio-vae": {
+      "folder": "vae",
+      "name": "ltx-2.3-22b-distilled_audio_vae.safetensors",
+      "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/main/vae/ltx-2.3-22b-distilled_audio_vae.safetensors",
+      "size": 364853140,
+      "sha256": "3cd6a6eb8cb28f5ecc12f1f3126952b2a3d2b0b42ad3270e63cefafafe0d9b57"
+    },
+    "gemma3-12b-q4": {
+      "folder": "text_encoders",
+      "name": "gemma-3-12b-it-Q4_K_M.gguf",
+      "url": "https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/resolve/main/gemma-3-12b-it-Q4_K_M.gguf",
+      "size": 7300778336,
+      "sha256": "15b8fd9d8672cd4240c178c217ca781409291f34e353d2e913b29c7602ceb3ff"
     }
   },
   "models": [
@@ -436,6 +506,149 @@
       },
       "loraTags": [
         "wan"
+      ]
+    },
+    {
+      "id": "wan22-t2v-a14b",
+      "name": "Wan 2.2 A14B",
+      "family": "Wan 2.2 (Alibaba Wan)",
+      "kind": "video",
+      "description": "Video from a prompt, with better motion and detail than the 5B. Two 14B experts take turns (one lays out the motion, one adds the detail), so it's slower: several minutes for a few seconds at 720p on an RTX 4090.",
+      "abilities": [
+        "video"
+      ],
+      "vramGb": 16,
+      "license": {
+        "name": "Apache 2.0",
+        "url": "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B",
+        "commercial": true
+      },
+      "components": {
+        "diffusion_model_path": "wan22-t2v-a14b-low-q4",
+        "high_noise_diffusion_model_path": "wan22-t2v-a14b-high-q4",
+        "t5xxl_path": "umt5-xxl-q8",
+        "vae_path": "wan21-vae"
+      },
+      "options": {
+        "diffusion_flash_attn": true
+      },
+      "defaults": {
+        "sample.steps": 20,
+        "sample.guidance.txt_cfg": 3.0,
+        "sample.flow_shift": 12.0,
+        "sample.method": "euler",
+        "moe_boundary": 0.875,
+        "width": 1280,
+        "height": 720,
+        "video_frames": 33,
+        "fps": 16,
+        "vae_tiling.enabled": true
+      },
+      "ui": {
+        "negativePrompt": true,
+        "guidance": true,
+        "maxRefs": 0,
+        "frameStep": 4,
+        "maxSeconds": 5
+      },
+      "loraTags": [
+        "wan"
+      ]
+    },
+    {
+      "id": "wan22-i2v-a14b",
+      "name": "Wan 2.2 A14B (from a picture)",
+      "family": "Wan 2.2 (Alibaba Wan)",
+      "kind": "video",
+      "description": "Brings a picture to life: give it a starting picture and describe what happens. The same two-expert design as Wan 2.2 A14B, trained for starting from a picture.",
+      "abilities": [
+        "video-start"
+      ],
+      "vramGb": 16,
+      "license": {
+        "name": "Apache 2.0",
+        "url": "https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B",
+        "commercial": true
+      },
+      "components": {
+        "diffusion_model_path": "wan22-i2v-a14b-low-q4",
+        "high_noise_diffusion_model_path": "wan22-i2v-a14b-high-q4",
+        "t5xxl_path": "umt5-xxl-q8",
+        "vae_path": "wan21-vae"
+      },
+      "options": {
+        "diffusion_flash_attn": true
+      },
+      "defaults": {
+        "sample.steps": 20,
+        "sample.guidance.txt_cfg": 3.5,
+        "sample.flow_shift": 5.0,
+        "sample.method": "euler",
+        "moe_boundary": 0.9,
+        "width": 1280,
+        "height": 720,
+        "video_frames": 33,
+        "fps": 16,
+        "vae_tiling.enabled": true
+      },
+      "ui": {
+        "negativePrompt": true,
+        "guidance": true,
+        "maxRefs": 0,
+        "frameStep": 4,
+        "maxSeconds": 5,
+        "startRequired": true
+      },
+      "loraTags": [
+        "wan"
+      ]
+    },
+    {
+      "id": "ltx23-distilled",
+      "name": "LTX-2.3 Distilled",
+      "family": "LTX-2.3 (Lightricks)",
+      "kind": "video",
+      "description": "Video with sound: it makes the soundtrack (voices, footsteps, rain) along with the picture. From a prompt or a starting picture. Distilled to 8 steps, so it's quick for a model this size.",
+      "abilities": [
+        "video",
+        "video-start",
+        "sound"
+      ],
+      "vramGb": 24,
+      "license": {
+        "name": "LTX-2 Community License (free under $10M a year) and the Gemma terms",
+        "url": "https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2",
+        "commercial": true
+      },
+      "components": {
+        "diffusion_model_path": "ltx23-distilled-q4",
+        "llm_path": "gemma3-12b-q4",
+        "embeddings_connectors_path": "ltx23-distilled-connectors",
+        "vae_path": "ltx23-distilled-video-vae",
+        "audio_vae_path": "ltx23-distilled-audio-vae"
+      },
+      "options": {
+        "diffusion_flash_attn": true
+      },
+      "defaults": {
+        "sample.steps": 8,
+        "sample.guidance.txt_cfg": 1.0,
+        "sample.method": "euler",
+        "width": 768,
+        "height": 512,
+        "video_frames": 49,
+        "fps": 24,
+        "vae_tiling.enabled": true
+      },
+      "ui": {
+        "negativePrompt": false,
+        "guidance": false,
+        "maxRefs": 0,
+        "frameStep": 8,
+        "maxSeconds": 10
+      },
+      "loraTags": [
+        "ltx"
       ]
     },
     {

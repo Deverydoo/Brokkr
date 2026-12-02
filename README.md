@@ -15,9 +15,9 @@ C/C++ engine for modern image and video models.
   form while it works.
 - **Edit:** models that edit (FLUX.3/FLUX.2 Klein, Qwen-Image Edit, Qwen-Image
   2.1) take reference pictures: describe the change.
-- **Video:** describe a clip, or give it a starting picture (Wan 2.2). It
-  plays on the Create page; "Open" plays it with sound in your video player.
-  Videos are saved as MP4.
+- **Video:** describe a clip, or give it a starting picture (Wan 2.2, LTX-2.3).
+  LTX-2.3 makes the soundtrack too. It plays on the Create page; "Open" plays
+  it with sound in your video player. Videos are saved as MP4.
 - **LoRAs:** small add-ons that teach a model a style, a character or a
   subject. Put `.safetensors` files in the `loras` folder inside the models
   folder (an existing ComfyUI folder works as is), then add them on the
@@ -47,6 +47,9 @@ C/C++ engine for modern image and video models.
 | Qwen-Image Edit 2509 | editing from a sentence | Apache 2.0 |
 | Qwen-Image 2.1 | top quality, text and edits | Qwen Research Licence (non-commercial) |
 | Wan 2.2 TI2V 5B | video from a prompt or a picture, 720p | Apache 2.0 |
+| Wan 2.2 A14B | better motion and detail, from a prompt; slower | Apache 2.0 |
+| Wan 2.2 A14B (from a picture) | bringing a picture to life | Apache 2.0 |
+| LTX-2.3 Distilled | video with sound, from a prompt or a picture | LTX-2 Community License (free under $10M a year) and the Gemma terms |
 | Real-ESRGAN (photos) | upscaling photographs and most pictures | BSD 3-Clause |
 | Real-ESRGAN (drawings) | upscaling drawings, anime, flat colour | BSD 3-Clause |
 
