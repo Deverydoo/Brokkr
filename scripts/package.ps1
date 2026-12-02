@@ -128,7 +128,17 @@ if ($problems.Count -gt 0) {
 # ---- Zip -------------------------------------------------------------------
 $zip = Join-Path $dist "$name.zip"
 Remove-Item $zip -ErrorAction SilentlyContinue
-Compress-Archive -Path $dest -DestinationPath $zip -CompressionLevel Optimal
+# Not Compress-Archive: in Windows PowerShell 5.1 it stores paths with
+# backslashes, which unzip tools outside Windows (and some inside) get wrong.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$archive = [System.IO.Compression.ZipFile]::Open($zip, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($file in Get-ChildItem $dest -Recurse -File) {
+        $entry = $name + "/" + $file.FullName.Substring($dest.Length + 1).Replace("\", "/")
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entry,
+            [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    }
+} finally { $archive.Dispose() }
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 "$hash  $name.zip" | Set-Content (Join-Path $dist "$name.zip.sha256") -Encoding ascii
 $size = [math]::Round((Get-Item $zip).Length / 1MB, 1)

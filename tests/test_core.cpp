@@ -400,7 +400,7 @@ private slots:
             }
             if (!QTest::qWaitFor([&] { return !gen.busy(); }, 30 * 60 * 1000)) {
                 gen.cancel();
-                QTest::qWaitFor([&] { return !gen.busy(); }, 60 * 1000);
+                (void)QTest::qWaitFor([&] { return !gen.busy(); }, 60 * 1000);
                 failures << what + ": took over 30 minutes";
                 return {};
             }

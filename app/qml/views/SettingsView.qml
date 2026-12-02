@@ -117,7 +117,7 @@ Item {
             Heading { text: "Folders" }
             Note { text: "Models (they're large: a few to over 20 GB each). Point this at an existing ComfyUI models folder to use its files." }
             FolderRow { path: settings.modelsFolder; onChange: modelsDialog.open() }
-            Note { text: "Pictures you make" }
+            Note { text: "Pictures and videos you make" }
             FolderRow { path: settings.outputFolder; onChange: outputDialog.open() }
 
             // Hugging Face

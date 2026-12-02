@@ -81,7 +81,7 @@ Item {
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "Nothing here yet. Pictures you make are saved to " + settings.outputFolder
+                    text: "Nothing here yet. What you make is saved to " + settings.outputFolder
                     color: Theme.color.textFaint
                     font.family: Theme.font.family
                     font.pixelSize: Theme.font.body

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Brokkr VERSION 0.1.0 LANGUAGES C CXX)
+project(Brokkr VERSION 0.2.0 LANGUAGES C CXX)
 
 # Brokkr: local image (and soon video) generation on your own GPU.
 #

@@ -1,4 +1,4 @@
-// Brokkr: make images (and soon video) on your own GPU, with open models.
+// Brokkr: make pictures and videos on your own GPU, with open models.
 
 #include "AppSettings.h"
 #include "Catalog.h"
