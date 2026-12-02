@@ -233,6 +233,7 @@ Item {
                                 ["Length", root.info.frames ? (root.info.frames / (root.info.fps || 24)).toFixed(1) + " s (" + root.info.frames + " frames at " + root.info.fps + " fps)" : undefined],
                                 ["Seed", root.info.seed],
                                 ["Changed by", root.info.strength],
+                                ["LoRAs", root.info.loras ? root.info.loras.map((l) => l.name + " (" + l.strength + ")").join(", ") : undefined],
                                 ["Upscaled", root.info.upscaled ? root.info.upscaled.scale + "× with " + root.info.upscaled.by
                                              + " (" + root.info.upscaled.width + " × " + root.info.upscaled.height + ")" : undefined]
                             ]

@@ -153,14 +153,28 @@ QJsonObject Generator::buildRequest(const QVariantMap& form, const QVariantMap& 
                      {"steps", params.value("sample.steps").toInt()},
                      {"guidance", params.value("sample.guidance.txt_cfg").toDouble()}};
     if (params.contains("strength")) meta.insert("strength", params.value("strength").toDouble());
+
+    // LoRAs: the engine gets the files and strengths; the picture remembers them by name.
+    QJsonArray loras, loraMeta;
+    for (const QVariant& v : form.value("loras").toList()) {
+        const QVariantMap l = v.toMap();
+        const QString path = l.value("path").toString();
+        const double strength = l.value("strength", 1.0).toDouble();
+        if (path.isEmpty() || strength == 0.0) continue;
+        loras.append(QJsonObject{{"path", QDir::toNativeSeparators(path)}, {"multiplier", strength}});
+        loraMeta.append(QJsonObject{{"name", l.value("name").toString()}, {"strength", strength}});
+    }
+    if (!loraMeta.isEmpty()) meta.insert("loras", loraMeta);
     if (video) {
         meta.insert("kind", "video");
         meta.insert("frames", params.value("video_frames").toInt());
         meta.insert("fps", params.value("fps").toInt());
     }
 
-    return {{"cmd", "generate"}, {"id", id}, {"kind", video ? "video" : "image"}, {"params", params}, {"inputs", inputs},
-            {"output_dir", QDir::toNativeSeparators(outputDir)}, {"meta", meta}};
+    QJsonObject request{{"cmd", "generate"}, {"id", id}, {"kind", video ? "video" : "image"}, {"params", params},
+                        {"inputs", inputs}, {"output_dir", QDir::toNativeSeparators(outputDir)}, {"meta", meta}};
+    if (!loras.isEmpty()) request.insert("loras", loras);
+    return request;
 }
 
 bool Generator::generate(const QVariantMap& form)

@@ -6,6 +6,7 @@
 #include "Downloads.h"
 #include "Gallery.h"
 #include "Generator.h"
+#include "Loras.h"
 #include "Mp4Writer.h"
 #include "VideoReader.h"
 
@@ -14,6 +15,7 @@
 #include <QPainter>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
 #include <QSignalSpy>
@@ -22,6 +24,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <functional>
 
 #ifdef _WIN32
@@ -180,6 +183,70 @@ private slots:
         QVERIFY(!gen.upscale("C:/pics/a.png", ""));
         QCOMPARE(messages.size(), 2);
         QCOMPARE(gen.state(), QString("stopped"));
+    }
+
+    // LoRAs are listed from <models>/loras (subfolders too), with what each
+    // file says about itself: its base model, and the words that call it up.
+    void lorasReadTheirLabels()
+    {
+        AppSettings settings;
+        settings.setModelsFolder(tmp_.filePath("models-lora"));
+        const QString dir = tmp_.filePath("models-lora/loras");
+        QDir().mkpath(dir + "/styles");
+        // A .safetensors file: an 8-byte little-endian header length, then the JSON header.
+        auto safetensors = [](const QString& path, const QJsonObject& meta) {
+            const QByteArray header = QJsonDocument(QJsonObject{{"__metadata__", meta}}).toJson(QJsonDocument::Compact);
+            QByteArray len(8, '\0');
+            for (int i = 0; i < 8; ++i) len[i] = char((quint64(header.size()) >> (8 * i)) & 0xff);
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(len + header);
+        };
+        safetensors(dir + "/pixel.safetensors", {{"ss_base_model_version", "zimage"},
+            {"ss_tag_frequency", "{\"1_Pixel art style.\": {\"Pixel art style.\": 1}}"}});
+        safetensors(dir + "/styles/ink.safetensors", {{"modelspec.architecture", "flux-2-klein-4b/lora"},
+            {"modelspec.trigger_phrase", "ink drawing"}});
+        QFile junk(dir + "/notes.txt");
+        QVERIFY(junk.open(QIODevice::WriteOnly));
+        junk.write("not a LoRA");
+        junk.close();
+
+        Loras loras(&settings);
+        QCOMPARE(loras.items().size(), 2);
+        const QVariantMap pixel = loras.find("pixel");
+        QCOMPARE(pixel.value("base").toString(), QString("zimage"));
+        QCOMPARE(pixel.value("trigger").toString(), QString("Pixel art style."));
+        const QVariantMap ink = loras.find("styles/ink");
+        QCOMPARE(ink.value("base").toString(), QString("flux-2-klein-4b"));
+        QCOMPARE(ink.value("trigger").toString(), QString("ink drawing"));
+        QVERIFY(ink.value("path").toString().endsWith("ink.safetensors"));
+        QVERIFY(loras.find("nothing").isEmpty());
+
+        // A file that isn't one: nothing read, nothing thrown.
+        QFile bad(dir + "/bad.safetensors");
+        QVERIFY(bad.open(QIODevice::WriteOnly));
+        bad.write("\xff\xff\xff\xff\xff\xff\xff\xff{}");
+        bad.close();
+        loras.refresh();
+        QCOMPARE(loras.items().size(), 3);
+        QCOMPARE(loras.find("bad").value("base").toString(), QString());
+    }
+
+    // LoRAs go to the engine by file and into the picture by name; strength 0 is left out.
+    void buildRequestWithLoras()
+    {
+        const QVariantMap model = QJsonDocument::fromJson(kEditModel).object().toVariantMap();
+        const QVariantList loras{QVariantMap{{"name", "pixel"}, {"path", "C:/m/loras/pixel.safetensors"}, {"strength", 0.8}},
+                                 QVariantMap{{"name", "off"}, {"path", "C:/m/loras/off.safetensors"}, {"strength", 0.0}}};
+        const QJsonObject req = Generator::buildRequest({{"prompt", "p"}, {"loras", loras}}, model, "1", "C:/out");
+        const QJsonArray sent = req.value("loras").toArray();
+        QCOMPARE(sent.size(), 1);
+        QCOMPARE(sent.first().toObject().value("path").toString(), QString("C:\\m\\loras\\pixel.safetensors"));
+        QCOMPARE(sent.first().toObject().value("multiplier").toDouble(), 0.8);
+        const QJsonArray kept = req.value("meta").toObject().value("loras").toArray();
+        QCOMPARE(kept.size(), 1);
+        QCOMPARE(kept.first().toObject().value("name").toString(), QString("pixel"));
+        QVERIFY(!Generator::buildRequest({{"prompt", "p"}}, model, "2", "C:/out").contains("loras"));
     }
 
     // The form becomes engine keys: the model's defaults, then what the user
@@ -417,7 +484,8 @@ private slots:
     // (img2img), editing with a reference picture, video from a prompt and
     // from a start picture. Failures are collected so one model can't hide
     // another. BROKKR_GPU_ALL=1, BROKKR_NET_DIR=<models folder>,
-    // optional BROKKR_GPU_OUT=<folder to keep the results in>.
+    // optional BROKKR_GPU_OUT=<folder to keep the results in>, optional
+    // BROKKR_GPU_LORA=<name in the loras folder> (run with it on the first model it fits).
     void everyInstalledModel()
     {
         const QString dir = qEnvironmentVariable("BROKKR_NET_DIR");
@@ -433,6 +501,7 @@ private slots:
         Catalog catalog(&settings, &downloads);
         QVERIFY(catalog.load(shippedCatalog()));
         Generator gen(&settings, &catalog);
+        Loras loras(&settings);
         QStringList failures, done;
         QString reference;      // a picture made earlier, for the edit and start-from tests
 
@@ -501,6 +570,26 @@ private slots:
                                         .arg(want.width()).arg(want.height());
                     if (reference.isEmpty()) reference = picture;
                 }
+            }
+            const QString loraName = qEnvironmentVariable("BROKKR_GPU_LORA");
+            const QVariantMap lora = loras.find(loraName);
+            const QString base = lora.value("base").toString().toLower().remove(QRegularExpression("[^a-z0-9]"));
+            const bool fits = !lora.isEmpty() && std::any_of(m.value("loraTags").toList().cbegin(), m.value("loraTags").toList().cend(),
+                                                             [&](const QVariant& t) { return base.contains(t.toString()); });
+            if (fits && !picture.isEmpty()) {
+                const QString styled = run(id + " with LoRA " + loraName, {{"model", id}, {"seed", 7},
+                    {"loras", QVariantList{QVariantMap{{"name", loraName}, {"path", lora.value("path")}, {"strength", 1.0}}}},
+                    {"prompt", "An old kitchen butcher knife with a chipped blade on a worn wooden board, soft window light, photograph"}}, 1);
+                if (!styled.isEmpty()) {
+                    if (QImage(styled) == QImage(picture)) failures << id + " with LoRA: the same picture as without it";
+                    const QJsonObject meta = QJsonDocument::fromJson(QImage(styled).text("brokkr").toUtf8()).object();
+                    if (meta.value("loras").toArray().size() != 1) failures << id + " with LoRA: the picture doesn't name it";
+                }
+                // And without it again: the LoRA mustn't stay on the loaded model.
+                const QString plain = run(id + " picture again", {{"model", id}, {"seed", 7},
+                    {"prompt", "An old kitchen butcher knife with a chipped blade on a worn wooden board, soft window light, photograph"}}, 1);
+                if (!plain.isEmpty() && QImage(plain) != QImage(picture))
+                    failures << id + ": after the LoRA, the same seed gives a different picture";
             }
             if (abilities.contains("img2img") && !reference.isEmpty())
                 run(id + " from a picture", {{"model", id}, {"seed", 8}, {"initImage", reference}, {"strength", 0.6},

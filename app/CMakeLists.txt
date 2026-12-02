@@ -15,6 +15,8 @@ qt_add_library(brokkr_ui STATIC
     src/Generator.cpp
     src/Log.h
     src/Log.cpp
+    src/Loras.h
+    src/Loras.cpp
     src/VideoReader.h
     src/VideoReader.cpp
     src/VideoView.h

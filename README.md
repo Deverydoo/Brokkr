@@ -18,6 +18,11 @@ C/C++ engine for modern image and video models.
 - **Video:** describe a clip, or give it a starting picture (Wan 2.2). It
   plays on the Create page; "Open" plays it with sound in your video player.
   Videos are saved as MP4.
+- **LoRAs:** small add-ons that teach a model a style, a character or a
+  subject. Put `.safetensors` files in the `loras` folder inside the models
+  folder (an existing ComfyUI folder works as is), then add them on the
+  Create page with a strength each. Brokkr shows the words a LoRA answers to
+  and warns when it says it was made for another model.
 - **Upscale:** make a picture 2 or 4 times bigger and sharper with Real-ESRGAN,
   from the Create page or the Gallery. The bigger copy keeps the picture's
   prompt and settings.

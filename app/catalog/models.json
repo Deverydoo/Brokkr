@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_about": "Brokkr's model catalog. 'files' are downloaded into <models folder>/<folder>/<name> (ComfyUI's layout, so a file shared by two models is fetched once and an existing ComfyUI folder can be used). A model's 'components' map stable-diffusion.cpp context keys to file ids; 'options' are further context keys; 'defaults' are image keys the Create page starts from. 'abilities': text (prompt only), edit (reference images), img2img (start from an image), video, video-start, upscale. 'kind' is image (the default), video or upscaler; an upscaler's one component is model_path.",
+  "_about": "Brokkr's model catalog. 'files' are downloaded into <models folder>/<folder>/<name> (ComfyUI's layout, so a file shared by two models is fetched once and an existing ComfyUI folder can be used). A model's 'components' map stable-diffusion.cpp context keys to file ids; 'options' are further context keys; 'defaults' are image keys the Create page starts from. 'abilities': text (prompt only), edit (reference images), img2img (start from an image), video, video-start, upscale. 'kind' is image (the default), video or upscaler; an upscaler's one component is model_path. 'loraTags': lowercase letters and digits a LoRA's own label (its base model) contains when it was made for this model; only used to warn.",
   "files": {
     "z-image-turbo-q8": {
       "folder": "diffusion_models",
@@ -185,7 +185,10 @@
         "negativePrompt": false,
         "guidance": false,
         "maxRefs": 0
-      }
+      },
+      "loraTags": [
+        "zimage"
+      ]
     },
     {
       "id": "flux3-klein",
@@ -221,7 +224,10 @@
         "negativePrompt": false,
         "guidance": false,
         "maxRefs": 4
-      }
+      },
+      "loraTags": [
+        "flux3"
+      ]
     },
     {
       "id": "flux2-klein-4b",
@@ -257,7 +263,10 @@
         "negativePrompt": false,
         "guidance": false,
         "maxRefs": 4
-      }
+      },
+      "loraTags": [
+        "flux2"
+      ]
     },
     {
       "id": "qwen-image-2512",
@@ -294,7 +303,11 @@
         "negativePrompt": true,
         "guidance": true,
         "maxRefs": 0
-      }
+      },
+      "loraTags": [
+        "qwenimage",
+        "qwen"
+      ]
     },
     {
       "id": "qwen-image-edit-2509",
@@ -332,7 +345,11 @@
         "guidance": true,
         "maxRefs": 3,
         "refsRequired": true
-      }
+      },
+      "loraTags": [
+        "qwenimage",
+        "qwen"
+      ]
     },
     {
       "id": "qwen-image-21",
@@ -369,7 +386,11 @@
         "negativePrompt": true,
         "guidance": true,
         "maxRefs": 3
-      }
+      },
+      "loraTags": [
+        "qwenimage",
+        "qwen"
+      ]
     },
     {
       "id": "wan22-ti2v-5b",
@@ -412,7 +433,10 @@
         "maxRefs": 0,
         "frameStep": 4,
         "maxSeconds": 5
-      }
+      },
+      "loraTags": [
+        "wan"
+      ]
     },
     {
       "id": "realesrgan-x4plus",

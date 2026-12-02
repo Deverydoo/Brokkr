@@ -24,13 +24,15 @@ AppButton {
 
     AppMenu {
         id: menu
-        Repeater {
+        Instantiator {
             model: button.upscalers
             delegate: AppMenuItem {
                 required property var modelData
                 text: modelData.name
                 onTriggered: button.run(modelData.id)
             }
+            onObjectAdded: (i, o) => menu.insertItem(i, o)
+            onObjectRemoved: (i, o) => menu.removeItem(o)
         }
     }
 }

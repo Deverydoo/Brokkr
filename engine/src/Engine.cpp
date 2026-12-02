@@ -105,6 +105,8 @@ QImage tensorImage(const sd_tensor_t* t)
 QString infotext(const QJsonObject& params, qint64 seed, const QJsonObject& meta)
 {
     QString s = params.value("prompt").toString();
+    for (const QJsonValue& v : meta.value("loras").toArray())     // the way other tools write LoRAs
+        s += QStringLiteral(" <lora:%1:%2>").arg(v.toObject().value("name").toString()).arg(v.toObject().value("strength").toDouble());
     const QString neg = params.value("negative_prompt").toString();
     if (!neg.isEmpty())
         s += QStringLiteral("\nNegative prompt: ") + neg;
@@ -265,6 +267,21 @@ void Engine::generate(const QJsonObject& request)
         }
         if (ok && !refs.empty() && sd_opt_set_tensors(opt, "ref_images", refs.data(), refs.size()) != SD_STATUS_OK) {
             err = QStringLiteral("ref_images: %1").arg(lastError());
+            ok = false;
+        }
+    }
+    if (ok && request.value("loras").isArray()) {
+        // The setter copies the paths, so these only need to live until it returns.
+        std::vector<QByteArray> paths;
+        std::vector<sd_lora_t> loras;
+        for (const QJsonValue& v : request.value("loras").toArray()) {
+            const QJsonObject l = v.toObject();
+            paths.push_back(l.value("path").toString().toUtf8());
+            loras.push_back({l.value("high_noise").toBool(), float(l.value("multiplier").toDouble(1.0)), nullptr});
+        }
+        for (size_t i = 0; i < loras.size(); ++i) loras[i].path = paths[i].constData();
+        if (!loras.empty() && sd_opt_set_loras(opt, "loras", loras.data(), loras.size()) != SD_STATUS_OK) {
+            err = QStringLiteral("LoRAs: %1").arg(lastError());
             ok = false;
         }
     }

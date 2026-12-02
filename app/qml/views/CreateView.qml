@@ -40,7 +40,31 @@ Item {
     property var refs: []
     property string initImage: ""
     property real strength: 0.75
+    property var loras: []              // [{name, path, strength}]
     property string shownImage: ""      // the picture on the right ("" = the newest)
+
+    // A LoRA's own label (the model it was made for) against this model's tags.
+    // Unknown either way: assume it fits.
+    function loraFits(base) {
+        if (!base || !model || !model.loraTags) return true
+        const b = base.toLowerCase().replace(/[^a-z0-9]/g, "")
+        return model.loraTags.some((t) => b.indexOf(t) >= 0)
+    }
+    function addLora(item) {
+        if (loras.some((l) => l.name === item.name)) return
+        loras = loras.concat([{ name: item.name, path: item.path, strength: 1.0 }])
+    }
+    function removeLora(i) { const l = loras.slice(); l.splice(i, 1); loras = l }
+    function setLoraStrength(i, v) { const l = loras.slice(); l[i] = Object.assign({}, l[i], { strength: v }); loras = l }
+    // Saved LoRAs by name: the ones still in the folder come back.
+    function lorasFrom(saved) {
+        const out = []
+        for (const s of (saved || [])) {
+            const item = loraLibrary.find(s.name)
+            if (item.path) out.push({ name: item.name, path: item.path, strength: s.strength !== undefined ? s.strength : 1.0 })
+        }
+        return out
+    }
 
     // Sizes are multiples of 64, which every model accepts.
     function snap(v) { return Math.max(256, Math.round(v / 64) * 64) }
@@ -90,6 +114,7 @@ Item {
         if (info.guidance) guidance = info.guidance
         if (info.seed !== undefined) { seedText = String(info.seed); lockSeed = true }
         if (info.frames && info.fps) seconds = Math.max(0.5, Math.round(info.frames / info.fps * 2) / 2)
+        loras = lorasFrom(info.loras)
     }
 
     function form() {
@@ -98,7 +123,7 @@ Item {
             width: imageWidth, height: imageHeight, steps: steps, guidance: guidance,
             seed: lockSeed && /^\d+$/.test(seedText) ? Number(seedText) : -1,
             count: count, refs: canEdit ? refs : [], initImage: canStartFrom ? initImage : "",
-            strength: strength, seconds: seconds
+            strength: strength, seconds: seconds, loras: loras
         }
     }
 
@@ -125,6 +150,7 @@ Item {
             if (f.count) count = f.count
             lockSeed = !!f.lockSeed
             seedText = f.seedText || ""
+            loras = lorasFrom(f.loras)
         }
     }
 
@@ -341,6 +367,117 @@ Item {
                                 label: "How much to change it (0.05 keeps it almost as is, 1 redraws it all)"
                                 value: root.strength; from: 0.05; to: 1; stepSize: 0.05; decimals: 2
                                 onValueModified: (v) => root.strength = v
+                            }
+                        }
+
+                        // LoRAs
+                        ColumnLayout {
+                            visible: root.model !== null
+                            Layout.fillWidth: true
+                            Layout.leftMargin: Theme.size.paddingLarge
+                            Layout.rightMargin: Theme.size.paddingLarge
+                            spacing: Theme.size.gap
+                            SectionHeading { text: "LoRAs" }
+                            Text {
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                color: Theme.color.textFaint
+                                font.family: Theme.font.family
+                                font.pixelSize: Theme.font.small
+                                text: "Small add-ons that teach the model a style, a character or a subject. "
+                                      + (loraLibrary.items.length === 0
+                                         ? "None yet: put .safetensors files made for " + (root.model ? root.model.name : "this model")
+                                           + " in " + loraLibrary.folder + "."
+                                         : "Use ones made for " + (root.model ? root.model.name : "this model") + ".")
+                            }
+                            Repeater {
+                                model: root.loras
+                                delegate: ColumnLayout {
+                                    id: loraRow
+                                    required property var modelData
+                                    required property int index
+                                    readonly property var info: loraLibrary.find(modelData.name)
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Theme.size.gapSmall
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.alignment: Qt.AlignBottom
+                                            Layout.bottomMargin: Theme.size.gap
+                                            text: loraRow.modelData.name
+                                            elide: Text.ElideMiddle
+                                            color: Theme.color.text
+                                            font.family: Theme.font.family
+                                            font.pixelSize: Theme.font.body
+                                        }
+                                        NumberField {
+                                            Layout.preferredWidth: 96
+                                            label: "Strength"
+                                            tip: "1 is as trained. Lower softens it; above 1 often overdoes it; below 0 pushes the other way."
+                                            value: loraRow.modelData.strength; from: -2; to: 2; stepSize: 0.05; decimals: 2
+                                            edited: loraRow.modelData.strength !== 1
+                                            onValueModified: (v) => root.setLoraStrength(loraRow.index, v)
+                                        }
+                                        IconButton {
+                                            Layout.alignment: Qt.AlignBottom
+                                            glyph: Icons.close
+                                            tip: "Take it off"
+                                            onClicked: root.removeLora(loraRow.index)
+                                        }
+                                    }
+                                    Text {
+                                        visible: !!loraRow.info.trigger
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        text: "Answers to: " + loraRow.info.trigger
+                                        color: Theme.color.textMuted
+                                        font.family: Theme.font.family
+                                        font.pixelSize: Theme.font.small
+                                    }
+                                    Text {
+                                        visible: !root.loraFits(loraRow.info.base)
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        text: "Made for " + loraRow.info.base + ": on " + (root.model ? root.model.name : "this model")
+                                              + " it may do nothing, or spoil the picture."
+                                        color: Theme.color.warning
+                                        font.family: Theme.font.family
+                                        font.pixelSize: Theme.font.small
+                                    }
+                                }
+                            }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: Theme.size.gapSmall
+                                AppButton {
+                                    id: addLoraButton
+                                    visible: loraLibrary.items.length > 0
+                                    text: "Add a LoRA"
+                                    glyph: Icons.add
+                                    onClicked: { loraLibrary.refresh(); loraMenu.popup(addLoraButton, 0, addLoraButton.height) }
+                                }
+                                AppButton {
+                                    variant: "subtle"
+                                    text: "Open the LoRA folder"
+                                    glyph: Icons.folder
+                                    onClicked: loraLibrary.openFolder()
+                                }
+                            }
+                            AppMenu {
+                                id: loraMenu
+                                Instantiator {
+                                    model: loraLibrary.items
+                                    delegate: AppMenuItem {
+                                        required property var modelData
+                                        text: modelData.name + (modelData.base ? "   (" + modelData.base + ")" : "")
+                                        enabled: !root.loras.some((l) => l.name === modelData.name)
+                                        onTriggered: root.addLora(modelData)
+                                    }
+                                    onObjectAdded: (i, o) => loraMenu.insertItem(i, o)
+                                    onObjectRemoved: (i, o) => loraMenu.removeItem(o)
+                                }
                             }
                         }
 

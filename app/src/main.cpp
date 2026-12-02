@@ -6,6 +6,7 @@
 #include "Gallery.h"
 #include "Generator.h"
 #include "Log.h"
+#include "Loras.h"
 #include "VideoView.h"
 
 #include <QFile>
@@ -49,6 +50,7 @@ int main(int argc, char** argv)
     }
     Generator generator(&settings, &catalog);
     Gallery gallery(&settings);
+    Loras loras(&settings);
     QObject::connect(&generator, &Generator::imageSaved, &gallery, &Gallery::rescan);
 
     QQmlApplicationEngine engine;
@@ -57,6 +59,7 @@ int main(int argc, char** argv)
     ctx->setContextProperty("catalog", &catalog);
     ctx->setContextProperty("generator", &generator);
     ctx->setContextProperty("gallery", &gallery);
+    ctx->setContextProperty("loraLibrary", &loras);
     ctx->setContextProperty("logFolder", brokkr_log::folder());
     engine.addImageProvider("videoposter", new VideoPosterProvider);
     engine.loadFromModule("Brokkr", "Main");

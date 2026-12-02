@@ -39,7 +39,8 @@ public:
     bool busy() const { return state_ != QLatin1String("stopped") && state_ != QLatin1String("ready"); }
 
     /// Start a generation from the Create page's form:
-    /// {model, prompt, negative, width, height, steps, guidance, seed, count, refs:[paths], initImage, strength}.
+    /// {model, prompt, negative, width, height, steps, guidance, seed, count, refs:[paths], initImage, strength,
+    ///  seconds, loras:[{name, path, strength}]}.
     /// False with a message (signal) when it can't start.
     Q_INVOKABLE bool generate(const QVariantMap& form);
     /// Upscale the picture at @p path with the installed upscaler @p upscalerId,
